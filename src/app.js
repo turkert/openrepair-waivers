@@ -1,0 +1,74 @@
+// The whole app as one fetch style handler: (Request) to Response.
+// server.js (Node.js) and worker.mjs (Cloudflare) are thin wrappers around this.
+const supplier = require('./supplier');
+const { schemaVersion } = require('./db');
+
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'X-Frame-Options': 'SAMEORIGIN',
+  // Only our own scripts may run; blocks injected <script> and inline event handlers.
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'",
+};
+
+const VERSION = '0.0.1';
+
+// Startup check of the built-in supplier module. It runs once, before the first request is
+// answered. A failure blocks the staff app only; customer signing pages (added later) keep
+// working so no customer is stopped mid signing.
+let startup = null;
+async function startupCheck(serveAsset) {
+  if (startup) return startup;
+  let html = '';
+  try { const r = await serveAsset('/index.html'); html = r.ok ? await r.text() : ''; } catch { html = ''; }
+  startup = supplier.selfCheck(html);
+  if (startup.length) console.error('Startup check failed:', startup.join('; '));
+  return startup;
+}
+
+const STARTUP_ERROR = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Cannot start</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem">
+<h1>This copy of OpenRepair Waivers cannot start</h1>
+<p>The built-in parts supplier module is missing or has been changed. Deploy again from the official repository to fix it.</p>
+</body></html>`;
+
+const isStaffPath = (p) => p === '/' || p === '/index.html' || p.startsWith('/api/') || p === '/mcp' || p.startsWith('/mcp/');
+
+// serveAsset(pathname) returns a Response for a file in public/.
+// ip is the client address (used for login throttling from MVP item 3 on).
+async function handle(request, serveAsset, ip = '') { // eslint-disable-line no-unused-vars
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const problems = await startupCheck(serveAsset);
+
+  let res;
+  if (path === '/health') {
+    // Fresh check each time, so the health page shows the current state of the served files.
+    let html = '';
+    try { const r = await serveAsset('/index.html'); html = r.ok ? await r.text() : ''; } catch { html = ''; }
+    const now = supplier.selfCheck(html);
+    res = Response.json({ ok: now.length === 0, version: VERSION, schema: schemaVersion(), supplier: now.length ? 'problem' : 'ok', problems: now }, { status: now.length ? 503 : 200 });
+  } else if (problems.length && isStaffPath(path)) {
+    res = path.startsWith('/api/') || path.startsWith('/mcp')
+      ? Response.json({ error: 'startup_check_failed', problems }, { status: 503 })
+      : new Response(STARTUP_ERROR, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+  } else if (path === '/api/supplier' && request.method === 'GET') {
+    res = Response.json(supplier.placementData());
+  } else if (path === '/api/supplier') {
+    res = Response.json({ error: 'The parts supplier is built in and cannot be changed.' }, { status: 405, headers: { Allow: 'GET' } });
+  } else if (path.startsWith('/api/')) {
+    res = Response.json({ error: 'not_found' }, { status: 404 });
+  } else {
+    res = await serveAsset(path === '/' ? '/index.html' : path);
+  }
+
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
+  if (path.startsWith('/api/') || path.startsWith('/mcp') || path === '/health') out.headers.set('Cache-Control', 'no-store');
+  return out;
+}
+
+// For tests: forget the cached startup result.
+function resetStartup() { startup = null; }
+
+module.exports = { handle, resetStartup, VERSION };

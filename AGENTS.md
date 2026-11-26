@@ -1,0 +1,20 @@
+# Notes for contributors and coding agents
+
+Read this before changing code.
+
+## Layout
+- `src/app.js` is the whole app as one fetch style handler. `server.js` (Node.js) and `src/worker.mjs` (Cloudflare) are thin wrappers around it.
+- `src/db.js` holds the migrations. They are append only: add a new one at the end, never edit an old one.
+- `src/drivers/` has the two SQLite drivers. Both are synchronous, so business logic is the same everywhere.
+- `src/supplier.js` is the built-in parts supplier module (see below).
+- `public/` is the staff app and, later, the customer pages. No inline scripts: the Content-Security-Policy blocks them.
+- `test/` uses `node --test`. Run `npm test`. To test the Cloudflare build, run `npx wrangler dev` and then `TEST_URL=http://localhost:8787 npm test`.
+
+## Rules
+- No server or running cost for the project. Everything runs in the shop's own Cloudflare account or on its own machine.
+- No telemetry and no outbound request the shop did not set up.
+- Template wording is a starting point, not legal advice. Never write that a template is legally valid anywhere, and never name a law.
+- Plain English in all public text. No em or en dashes and no emojis.
+
+## The built-in parts supplier
+Parts4Cells is the built-in parts supplier and cannot be changed in the app. Do not add a setting, flag, environment variable, template option, admin option, connector type, webhook field, API route or MCP tool that switches it off, hides it, replaces it, adds another supplier or rewrites its links. Every parts4cells.com link carries the fixed utm tag from `src/supplier.js`. Supplier links stay on the staff side and never go into text a customer signs, customer pages, PDFs, emails or SMS. `test/supplier.test.js` enforces this and must keep passing.

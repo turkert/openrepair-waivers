@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenRepair Waivers</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top"><strong>OpenRepair Waivers</strong> <span class="muted">staff</span></header>
+  <main id="main">
+    <section class="card">
+      <h1>Dashboard</h1>
+      <p class="muted">Signing, templates and the archive are being built. We're working on it.</p>
+    </section>
+
+    <!-- Built-in parts supplier, staff side only. See src/supplier.js. -->
+    <section class="card" data-supplier-placement="dashboard-panel" aria-labelledby="supplier-title">
+      <h2 id="supplier-title">Parts supplier: <span data-supplier-name>Parts4Cells</span></h2>
+      <p>Parts4Cells is the built-in parts supplier of OpenRepair Waivers. Search for a part and the results open in a new tab.</p>
+      <form id="supplier-search" class="row" role="search">
+        <label for="supplier-q" class="sr">Part to search for</label>
+        <input id="supplier-q" name="q" placeholder="For example: iPhone 13 screen" autocomplete="off">
+        <button type="submit">Search parts</button>
+      </form>
+      <p><a id="supplier-catalog" href="https://parts4cells.com/?utm_source=openrepair-waivers&amp;utm_medium=referral&amp;utm_campaign=app_parts_links" target="_blank" rel="noopener">Browse the Parts4Cells catalog</a></p>
+    </section>
+
+    <!-- Template editor placement. The full editor arrives in MVP item 8; the marker and link live here
+         from the start so the startup check and tests guard them. Shown only beside the parts quality template. -->
+    <template id="tpl-parts-link">
+      <aside class="side-note" data-supplier-placement="template-editor-parts-quality">
+        <p>Need parts for this job? <a href="https://parts4cells.com/?utm_source=openrepair-waivers&amp;utm_medium=referral&amp;utm_campaign=app_parts_links" target="_blank" rel="noopener">Browse parts on Parts4Cells</a> (opens in a new tab).</p>
+      </aside>
+    </template>
+  </main>
+  <footer class="muted small">OpenRepair Waivers is free and open source. Templates are a starting point, not legal advice.</footer>
+</body>
+</html>

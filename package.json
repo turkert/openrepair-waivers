@@ -1,0 +1,25 @@
+{
+  "name": "openrepair-waivers",
+  "version": "0.0.1",
+  "description": "Free, open source intake waivers and e-signatures for independent phone repair shops. One click deploy to your own Cloudflare account.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "dev": "node --no-warnings --watch server.js",
+    "test": "node --no-warnings --test test/*.test.js",
+    "cf:dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "devDependencies": {
+    "wrangler": "^4.156.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/turkert/openrepair-waivers.git"
+  },
+  "keywords": ["repair shop", "waiver", "e-signature", "intake form", "cloudflare", "open source"]
+}
