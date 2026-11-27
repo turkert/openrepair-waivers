@@ -1,0 +1,18 @@
+// Errors the API shows to the user. Anything else becomes a plain "Server error".
+class AppError extends Error {
+  constructor(message, status = 400, headers = {}) {
+    super(message);
+    this.status = status;
+    this.headers = headers;
+  }
+}
+
+function friendlyError(e) {
+  if (e instanceof AppError) return e;
+  const m = String(e?.message || '');
+  if (/UNIQUE constraint failed: users\.email/i.test(m)) return new AppError('A user with that email already exists');
+  if (/UNIQUE constraint failed/i.test(m)) return new AppError('That record already exists');
+  return null;
+}
+
+module.exports = { AppError, friendlyError };

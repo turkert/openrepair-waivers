@@ -21,6 +21,21 @@ const MIGRATIONS = [
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
   CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT);
   `,
+  // 2: staff accounts, API keys and rate limit counters (MVP item 3).
+  `
+  CREATE TABLE users (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL COLLATE NOCASE,
+    password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'tech' CHECK (role IN ('admin', 'manager', 'tech')),
+    active INTEGER NOT NULL DEFAULT 1, session_version INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+  CREATE TABLE api_keys (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL, prefix TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE,
+    read_only INTEGER NOT NULL DEFAULT 0, created_by INTEGER REFERENCES users(id),
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP, last_used_at TEXT, revoked_at TEXT);
+  CREATE TABLE rate_hits (
+    bucket TEXT NOT NULL, window_start INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (bucket, window_start));
+  `,
 ];
 
 function migrate() {
@@ -33,6 +48,11 @@ function migrate() {
   });
 }
 
+const kvGet = (key) => get('SELECT value FROM kv WHERE key = ?', key)?.value ?? null;
+const kvSet = (key, value) => run('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value);
+const settingGet = (key) => get('SELECT value FROM settings WHERE key = ?', key)?.value ?? null;
+const settingSet = (key, value) => run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, value);
+
 const schemaVersion = () => get('SELECT MAX(id) AS v FROM _migrations')?.v || 0;
 
-module.exports = { setDriver, migrate, all, get, run, tx, schemaVersion, MIGRATIONS };
+module.exports = { setDriver, migrate, all, get, run, tx, kvGet, kvSet, settingGet, settingSet, schemaVersion, MIGRATIONS };

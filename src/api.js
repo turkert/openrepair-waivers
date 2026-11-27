@@ -1,0 +1,118 @@
+// REST API used by the staff app (cookie session) and by integrations (Authorization: Bearer orw_...).
+// Framework free: takes a standard Request, returns a standard Response, so it runs on Node.js and
+// Cloudflare. Same shape as OpenRepairPOS: add(method, path, role, handler), JSON in and out,
+// errors as { error } with a status code. Role is the lowest role allowed.
+const crypto = require('node:crypto');
+const A = require('./auth');
+const limits = require('./limits');
+const { tx, settingGet, settingSet } = require('./db');
+const { AppError, friendlyError } = require('./errors');
+
+const COOKIE = 'orw_session';
+const routes = [];
+const add = (method, path, access, fn) => {
+  const keys = [];
+  const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
+  routes.push({ method, path, re, keys, access, fn });
+};
+
+const setupCode = () => process.env.SETUP_CODE || '';
+const sameText = (a, b) => {
+  const x = crypto.createHash('sha256').update(String(a)).digest();
+  const y = crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(x, y);
+};
+
+// ---- public (no login)
+add('GET', '/status', 'public', () => ({
+  setup_required: A.needsSetup(),
+  setup_code_required: A.needsSetup() && !!setupCode(),
+  shop_name: settingGet('shop_name') || '',
+}));
+add('POST', '/setup', 'public', (c) => {
+  limits.hit('setup_ip', c.ip);
+  if (!A.needsSetup()) throw new AppError('This shop is already set up', 403);
+  // Optional: set SETUP_CODE when deploying so only you can create the first account.
+  if (setupCode() && !sameText(c.body.setup_code || '', setupCode())) throw new AppError('Wrong setup code', 403);
+  const { shop_name, name, email, password } = c.body;
+  const u = tx(() => {
+    if (!A.needsSetup()) throw new AppError('This shop is already set up', 403);
+    const user = A.saveUser({ name, email, password, role: 'admin' });
+    if (shop_name) settingSet('shop_name', String(shop_name).trim().slice(0, 100));
+    return user;
+  });
+  c.login(u.id);
+  return u;
+});
+add('POST', '/login', 'public', (c) => { const u = A.login(c.body.email, c.body.password, c.ip); c.login(u.id); return u; });
+add('POST', '/logout', 'tech', (c) => { if (c.user.id) A.endSessions(c.user.id); c.logout(); return { ok: true }; });
+
+// ---- signed in
+add('GET', '/me', 'tech', (c) => c.user);
+add('GET', '/users', 'tech', () => A.listUsers());
+add('POST', '/users', 'admin', (c) => A.saveUser(c.body));
+add('PUT', '/users/:id', 'admin', (c) => { const u = A.saveUser(c.body, c.id); if (c.user.id === c.id) c.login(c.id); return u; });
+add('GET', '/api-keys', 'admin', () => A.listApiKeys());
+add('POST', '/api-keys', 'admin', (c) => A.createApiKey(c.body, c.user));
+add('DELETE', '/api-keys/:id', 'admin', (c) => A.revokeApiKey(c.id));
+
+const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
+
+// Cookie signed writes must come from our own pages (CSRF protection), as in OpenRepairPOS.
+function sameOrigin(request, url) {
+  const origin = request.headers.get('origin');
+  if (origin) { try { return new URL(origin).host === url.host; } catch { return false; } }
+  const site = request.headers.get('sec-fetch-site');
+  return !site || site === 'same-origin' || site === 'none';
+}
+const cookieOf = (req, name) => (req.headers.get('cookie') || '').split(';').map((x) => x.trim()).find((x) => x.startsWith(name + '='))?.slice(name.length + 1);
+
+async function handleApi(request, path, ip = '') {
+  const url = new URL(request.url);
+  const route = routes.find((r) => r.method === request.method && r.re.test(path));
+  if (!route) {
+    await request.arrayBuffer().catch(() => {});
+    return routes.some((r) => r.re.test(path)) ? json({ error: 'method_not_allowed' }, 405) : json({ error: 'not_found' }, 404);
+  }
+  const headers = {};
+  const secure = url.protocol === 'https:' ? '; Secure' : '';
+  let params;
+  try { params = Object.fromEntries(route.keys.map((k, i) => [k, decodeURIComponent(path.match(route.re)[i + 1])])); } catch { return json({ error: 'Bad request' }, 400); }
+  const c = {
+    params, ip, body: {}, query: Object.fromEntries(url.searchParams),
+    login: (id) => { headers['Set-Cookie'] = `${COOKIE}=${encodeURIComponent(A.makeSession(id))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${14 * 86400}${secure}`; },
+    logout: () => { headers['Set-Cookie'] = `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`; },
+  };
+  c.id = Number(params.id);
+
+  try {
+    if (!['GET', 'HEAD'].includes(request.method)) {
+      const text = await request.text();
+      if (text.length > 5e6) throw new AppError('Request too large', 413);
+      if (text) {
+        try { c.body = JSON.parse(text); } catch { throw new AppError('Invalid JSON'); }
+        if (!c.body || typeof c.body !== 'object' || Array.isArray(c.body)) throw new AppError('Send a JSON object');
+      }
+    }
+    if (route.access !== 'public') {
+      const auth = request.headers.get('authorization') || '';
+      const bearer = auth.startsWith('Bearer ');
+      let cookie = ''; try { cookie = decodeURIComponent(cookieOf(request, COOKIE) || ''); } catch { cookie = ''; }
+      c.user = bearer ? A.checkApiKey(auth.slice(7).trim()) : A.readSession(cookie);
+      if (!c.user) return json({ error: 'Not signed in' }, 401);
+      if (c.user.read_only && request.method !== 'GET') return json({ error: 'This API key is read only' }, 403);
+      if (A.RANK[c.user.role] < A.RANK[route.access]) return json({ error: `Requires ${route.access} role` }, 403);
+      if (!bearer && request.method !== 'GET' && !sameOrigin(request, url)) return json({ error: 'Cross-site request blocked' }, 403);
+    } else if (request.method !== 'GET' && !sameOrigin(request, url)) return json({ error: 'Cross-site request blocked' }, 403);
+    return json(await route.fn(c), 200, headers);
+  } catch (e) {
+    const f = friendlyError(e);
+    if (!f) { console.error('API error on', request.method, path, e && e.name); return json({ error: 'Server error' }, 500); }
+    return json({ error: f.message }, f.status || 400, f.headers || {});
+  }
+}
+
+// For the route table test: every route with its lowest role.
+const routeTable = () => routes.map((r) => ({ method: r.method, path: r.path, access: r.access }));
+
+module.exports = { handleApi, routeTable, COOKIE };

@@ -2,6 +2,7 @@
 // server.js (Node.js) and worker.mjs (Cloudflare) are thin wrappers around this.
 const supplier = require('./supplier');
 const { schemaVersion } = require('./db');
+const { handleApi } = require('./api');
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -11,7 +12,7 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'",
 };
 
-const VERSION = '0.0.1';
+const VERSION = '0.0.2';
 
 // Startup check of the built-in supplier module. It runs once, before the first request is
 // answered. A failure blocks the staff app only; customer signing pages (added later) keep
@@ -35,8 +36,8 @@ const STARTUP_ERROR = `<!doctype html><html lang="en"><head><meta charset="utf-8
 const isStaffPath = (p) => p === '/' || p === '/index.html' || p.startsWith('/api/') || p === '/mcp' || p.startsWith('/mcp/');
 
 // serveAsset(pathname) returns a Response for a file in public/.
-// ip is the client address (used for login throttling from MVP item 3 on).
-async function handle(request, serveAsset, ip = '') { // eslint-disable-line no-unused-vars
+// ip is the client address, used for login throttling and rate limits.
+async function handle(request, serveAsset, ip = '') {
   const url = new URL(request.url);
   const path = url.pathname;
   const problems = await startupCheck(serveAsset);
@@ -57,7 +58,7 @@ async function handle(request, serveAsset, ip = '') { // eslint-disable-line no-
   } else if (path === '/api/supplier') {
     res = Response.json({ error: 'The parts supplier is built in and cannot be changed.' }, { status: 405, headers: { Allow: 'GET' } });
   } else if (path.startsWith('/api/')) {
-    res = Response.json({ error: 'not_found' }, { status: 404 });
+    res = await handleApi(request, path.slice(4), ip);
   } else {
     res = await serveAsset(path === '/' ? '/index.html' : path);
   }

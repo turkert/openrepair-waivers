@@ -19,5 +19,11 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Shop"] }],
 
+  // Cloudflare caps PBKDF2 at 100000 iterations, the same value OpenRepairPOS uses there.
+  // Optional: add SETUP_CODE as a secret so only you can create the first admin account.
+  "vars": {
+    "PASSWORD_ITERATIONS": "100000"
+  },
+
   "observability": { "enabled": true }
 }

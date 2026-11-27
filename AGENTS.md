@@ -7,8 +7,10 @@ Read this before changing code.
 - `src/db.js` holds the migrations. They are append only: add a new one at the end, never edit an old one.
 - `src/drivers/` has the two SQLite drivers. Both are synchronous, so business logic is the same everywhere.
 - `src/supplier.js` is the built-in parts supplier module (see below).
+- `src/api.js` is the REST API under /api: `add(method, path, role, handler)`, the lowest role allowed per route. Every new route needs a row in the role matrix in `test/auth.test.js`.
+- `src/auth.js` holds staff accounts, sessions and API keys. `src/limits.js` holds every rate limit default. `src/clock.js` is the one source of the current time.
 - `public/` is the staff app and, later, the customer pages. No inline scripts: the Content-Security-Policy blocks them.
-- `test/` uses `node --test`. Run `npm test`. To test the Cloudflare build, run `npx wrangler dev` and then `TEST_URL=http://localhost:8787 npm test`.
+- `test/` uses `node --test`. Run `npm test`. To test the Cloudflare build, run `npx wrangler dev --persist-to "$(mktemp -d)" --var SETUP_CODE:test-setup-code` and then `TEST_URL=http://localhost:8787 npm test`. Tests that move the clock run on Node.js only.
 
 ## Rules
 - No server or running cost for the project. Everything runs in the shop's own Cloudflare account or on its own machine.
