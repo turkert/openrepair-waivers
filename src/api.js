@@ -5,6 +5,7 @@
 const crypto = require('node:crypto');
 const A = require('./auth');
 const limits = require('./limits');
+const T = require('./templates');
 const { tx, settingGet, settingSet } = require('./db');
 const { AppError, friendlyError } = require('./errors');
 
@@ -55,6 +56,14 @@ add('PUT', '/users/:id', 'admin', (c) => { const u = A.saveUser(c.body, c.id); i
 add('GET', '/api-keys', 'admin', () => A.listApiKeys());
 add('POST', '/api-keys', 'admin', (c) => A.createApiKey(c.body, c.user));
 add('DELETE', '/api-keys/:id', 'admin', (c) => A.revokeApiKey(c.id));
+
+// ---- templates (MVP item 4). Every response carries the not legal advice notice.
+add('GET', '/templates', 'tech', (c) => T.listTemplates({ archived: c.query.archived === '1' }));
+add('GET', '/templates/:id', 'tech', (c) => T.getTemplate(c.params.id));
+add('GET', '/templates/:id/versions/:version', 'tech', (c) => T.getVersion(c.params.id, c.params.version));
+add('POST', '/templates', 'manager', (c) => T.createTemplate(c.body, c.user));
+add('PUT', '/templates/:id', 'manager', (c) => T.updateTemplate(c.params.id, c.body));
+add('POST', '/templates/:id/versions', 'manager', (c) => T.publishVersion(c.params.id, c.body, c.user));
 
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
 

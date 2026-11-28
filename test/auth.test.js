@@ -172,6 +172,12 @@ const MATRIX = [
   ['GET', '/api-keys', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
   ['POST', '/api-keys', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
   ['DELETE', '/api-keys/:id', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
+  ['GET', '/templates', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['GET', '/templates/:id', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['GET', '/templates/:id/versions/:version', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/templates', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
+  ['PUT', '/templates/:id', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
+  ['POST', '/templates/:id/versions', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
 ];
 
 test('every API route has a row in the role matrix, and no route touches a supplier', { skip: !NODE }, () => {
@@ -184,7 +190,7 @@ test('every API route has a row in the role matrix, and no route touches a suppl
 test('role matrix: each route answers each caller as expected', async () => {
   for (const [method, p, expect] of MATRIX) {
     if (p === '/logout') continue; // has its own test below, since it ends the session
-    const url = p.replace(':id', '999999');
+    const url = p.replace(':id', '999999').replace(':version', '1');
     const body = method === 'GET' ? undefined : {};
     for (const [who, want] of Object.entries(expect)) {
       const r = await call(method, url, { body, cookie: who === 'none' ? undefined : S[who] });

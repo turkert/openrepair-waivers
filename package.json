@@ -1,12 +1,12 @@
 {
   "name": "openrepair-waivers",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "Free, open source intake waivers and e-signatures for independent phone repair shops. One click deploy to your own Cloudflare account.",
   "main": "server.js",
   "scripts": {
     "start": "node --no-warnings server.js",
     "dev": "node --no-warnings --watch server.js",
-    "test": "node --no-warnings --test test/*.test.js",
+    "test": "node --no-warnings --test --test-concurrency=1 test/*.test.js",
     "cf:dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },

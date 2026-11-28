@@ -5,12 +5,14 @@ import { DurableObject } from 'cloudflare:workers';
 import { setDriver, migrate } from './db.js';
 import { durableDriver } from './drivers/durable.js';
 import { handle } from './app.js';
+import { seed } from './templates.js';
 
 export class Shop extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     setDriver(durableDriver(ctx.storage));
     migrate();
+    seed();
   }
 
   fetch(request) {

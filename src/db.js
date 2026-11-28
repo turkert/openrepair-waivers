@@ -36,6 +36,23 @@ const MIGRATIONS = [
     bucket TEXT NOT NULL, window_start INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (bucket, window_start));
   `,
+  // 3: templates and their versions (MVP item 4). A published version is never changed: the two
+  // triggers refuse any UPDATE or DELETE, so an edit can only add the next version.
+  `
+  CREATE TABLE templates (
+    id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'custom',
+    language TEXT NOT NULL DEFAULT 'en', active_version INTEGER, archived INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL);
+  CREATE TABLE template_versions (
+    id INTEGER PRIMARY KEY, template_id INTEGER NOT NULL REFERENCES templates(id), version INTEGER NOT NULL,
+    language TEXT NOT NULL, body TEXT NOT NULL, hash TEXT NOT NULL, editor_note TEXT,
+    published_by TEXT NOT NULL, published_at TEXT NOT NULL,
+    UNIQUE (template_id, version));
+  CREATE TRIGGER template_versions_no_update BEFORE UPDATE ON template_versions
+    BEGIN SELECT RAISE(ABORT, 'template versions are immutable'); END;
+  CREATE TRIGGER template_versions_no_delete BEFORE DELETE ON template_versions
+    BEGIN SELECT RAISE(ABORT, 'template versions are immutable'); END;
+  `,
 ];
 
 function migrate() {

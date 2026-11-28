@@ -10,6 +10,7 @@ const { nodeDriver } = require('./src/drivers/node');
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 setDriver(nodeDriver(process.env.DB_FILE || path.join(DATA_DIR, 'openrepair-waivers.db')));
 migrate();
+require('./src/templates').seed();
 
 const { handle } = require('./src/app');
 

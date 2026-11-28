@@ -11,6 +11,7 @@ function friendlyError(e) {
   if (e instanceof AppError) return e;
   const m = String(e?.message || '');
   if (/UNIQUE constraint failed: users\.email/i.test(m)) return new AppError('A user with that email already exists');
+  if (/template versions are immutable/i.test(m)) return new AppError('A published version cannot be changed. Publish a new version instead', 409);
   if (/UNIQUE constraint failed/i.test(m)) return new AppError('That record already exists');
   return null;
 }

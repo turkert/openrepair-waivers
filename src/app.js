@@ -12,7 +12,7 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'",
 };
 
-const VERSION = '0.0.2';
+const VERSION = '0.0.3';
 
 // Startup check of the built-in supplier module. It runs once, before the first request is
 // answered. A failure blocks the staff app only; customer signing pages (added later) keep
