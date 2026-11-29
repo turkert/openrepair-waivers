@@ -9,6 +9,7 @@ Read this before changing code.
 - `src/supplier.js` is the built-in parts supplier module (see below).
 - `src/api.js` is the REST API under /api: `add(method, path, role, handler)`, the lowest role allowed per route. Every new route needs a row in the role matrix in `test/auth.test.js`.
 - `src/templates.js` holds templates and their versions; `src/starter-templates.js` holds the six starter templates; `src/canonical.js` is the canonical JSON used for every hash. A starter wording change changes the pinned hashes in `test/templates.test.js` on purpose: update them in the same commit and say why.
+- `src/audit.js` is the audit trail: one hash chained, append only `events` table. Write events only with `audit.append(type, ...)`, only with a type from `audit.TYPES`, and never put a customer's or staff member's name, email, phone or password into event data. Nothing may update or delete an event; `test/events.test.js` scans `src/` for that. `src/random.js` is the one source of random bytes.
 - `src/auth.js` holds staff accounts, sessions and API keys. `src/limits.js` holds every rate limit default. `src/clock.js` is the one source of the current time.
 - `public/` is the staff app and, later, the customer pages. No inline scripts: the Content-Security-Policy blocks them.
 - `test/` uses `node --test`. Run `npm test`. To test the Cloudflare build, run `npx wrangler dev --persist-to "$(mktemp -d)" --var SETUP_CODE:test-setup-code` and then `TEST_URL=http://localhost:8787 npm test`. Tests that move the clock run on Node.js only.

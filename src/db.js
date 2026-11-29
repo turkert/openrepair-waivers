@@ -53,6 +53,26 @@ const MIGRATIONS = [
   CREATE TRIGGER template_versions_no_delete BEFORE DELETE ON template_versions
     BEGIN SELECT RAISE(ABORT, 'template versions are immutable'); END;
   `,
+  // 4: the audit trail (MVP item 5), append only and hash chained (see src/audit.js). The only
+  // change allowed on a row is blanking ip, user_agent and client_salt after the retention period.
+  `
+  CREATE TABLE events (
+    seq INTEGER PRIMARY KEY, type TEXT NOT NULL, at TEXT NOT NULL, signing_id INTEGER, actor TEXT NOT NULL,
+    ip TEXT, user_agent TEXT, client_salt TEXT, client_digest TEXT, data TEXT NOT NULL,
+    prev_hash TEXT NOT NULL, hash TEXT NOT NULL UNIQUE);
+  CREATE INDEX events_signing ON events (signing_id, seq);
+  CREATE INDEX events_type ON events (type, seq);
+  CREATE TRIGGER events_no_delete BEFORE DELETE ON events
+    BEGIN SELECT RAISE(ABORT, 'audit events are append only'); END;
+  CREATE TRIGGER events_no_update BEFORE UPDATE ON events
+    WHEN NEW.seq IS NOT OLD.seq OR NEW.type IS NOT OLD.type OR NEW.at IS NOT OLD.at
+      OR NEW.signing_id IS NOT OLD.signing_id OR NEW.actor IS NOT OLD.actor OR NEW.client_digest IS NOT OLD.client_digest
+      OR NEW.data IS NOT OLD.data OR NEW.prev_hash IS NOT OLD.prev_hash OR NEW.hash IS NOT OLD.hash
+      OR (NEW.ip IS NOT NULL AND NEW.ip IS NOT OLD.ip)
+      OR (NEW.user_agent IS NOT NULL AND NEW.user_agent IS NOT OLD.user_agent)
+      OR (NEW.client_salt IS NOT NULL AND NEW.client_salt IS NOT OLD.client_salt)
+    BEGIN SELECT RAISE(ABORT, 'audit events are append only'); END;
+  `,
 ];
 
 function migrate() {

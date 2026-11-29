@@ -178,6 +178,9 @@ const MATRIX = [
   ['POST', '/templates', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['PUT', '/templates/:id', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['POST', '/templates/:id/versions', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
+  ['GET', '/events', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
+  ['GET', '/events/verify', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
+  ['POST', '/events/trim', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
 ];
 
 test('every API route has a row in the role matrix, and no route touches a supplier', { skip: !NODE }, () => {

@@ -3,6 +3,7 @@
 const supplier = require('./supplier');
 const { schemaVersion } = require('./db');
 const { handleApi } = require('./api');
+const audit = require('./audit');
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -12,7 +13,7 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'",
 };
 
-const VERSION = '0.0.3';
+const VERSION = '0.0.4';
 
 // Startup check of the built-in supplier module. It runs once, before the first request is
 // answered. A failure blocks the staff app only; customer signing pages (added later) keep
@@ -48,7 +49,12 @@ async function handle(request, serveAsset, ip = '') {
     let html = '';
     try { const r = await serveAsset('/index.html'); html = r.ok ? await r.text() : ''; } catch { html = ''; }
     const now = supplier.selfCheck(html);
-    res = Response.json({ ok: now.length === 0, version: VERSION, schema: schemaVersion(), supplier: now.length ? 'problem' : 'ok', problems: now }, { status: now.length ? 503 : 200 });
+    // The audit chain: new rows since the last good walk, plus the stored head. Length and hashes
+    // stay off this public page; staff see them at GET /api/events/verify.
+    let chain;
+    try { chain = audit.quickCheck(); } catch { chain = { ok: false, problem: 'unreadable' }; }
+    if (!chain.ok) now.push(`Audit trail: ${chain.problem}${chain.first_bad ? ` at event ${chain.first_bad}` : ''}`);
+    res = Response.json({ ok: now.length === 0, version: VERSION, schema: schemaVersion(), supplier: now.some((p) => !p.startsWith('Audit trail')) ? 'problem' : 'ok', audit: chain.ok ? 'ok' : 'problem', problems: now }, { status: now.length ? 503 : 200 });
   } else if (problems.length && isStaffPath(path)) {
     res = path.startsWith('/api/') || path.startsWith('/mcp')
       ? Response.json({ error: 'startup_check_failed', problems }, { status: 503 })

@@ -12,6 +12,7 @@ const { AppError } = require('./errors');
 const { now } = require('./clock');
 const { canonical, sha256 } = require('./canonical');
 const { STARTER_TEMPLATES } = require('./starter-templates');
+const audit = require('./audit');
 
 // Shown on every template screen and returned with every template response.
 const NOTICE = 'These templates are a starting point, not legal advice. Laws differ by place. Have a lawyer in your area review your documents before you use them.';
@@ -176,7 +177,8 @@ function slugify(name) {
 
 const iso = () => new Date(now()).toISOString();
 
-function insertVersion(template, { blocks, language, editor_note }, actor) {
+function insertVersion(template, { blocks, language, editor_note }, who) {
+  const actor = audit.actorOf(who);
   const clean = normalizeBlocks(blocks);
   const lang = cleanLanguage(language ?? template.language);
   const note = cleanText(editor_note, 'editor_note', LIMITS.editor_note, { required: false });
@@ -193,10 +195,9 @@ function insertVersion(template, { blocks, language, editor_note }, actor) {
   run('INSERT INTO template_versions (template_id, version, language, body, hash, editor_note, published_by, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     template.id, version, lang, body, hash, note, actor, iso());
   run('UPDATE templates SET active_version = ?, language = ? WHERE id = ?', version, lang, template.id);
+  audit.append('template.published', { who, data: { template: template.slug, version, hash, language: lang } });
   return { version, hash };
 }
-
-const actorOf = (user) => (user ? (user.api_key_id ? `key:${user.api_key_id}` : `user:${user.id}`) : 'system');
 
 function findTemplate(ref) {
   const t = /^\d+$/.test(String(ref))
@@ -241,7 +242,7 @@ function createTemplate(body, user, { slug, kind } = {}) {
     const s = slug || slugify(name);
     const r = run('INSERT INTO templates (slug, name, kind, language, created_at) VALUES (?, ?, ?, ?, ?)', s, name, kind || 'custom', cleanLanguage(body.language), iso());
     const t = get('SELECT * FROM templates WHERE id = ?', Number(r.lastInsertRowid));
-    const v = insertVersion(t, body, actorOf(user));
+    const v = insertVersion(t, body, user);
     return { ...getTemplate(t.id), published: v };
   });
 }
@@ -249,7 +250,7 @@ function createTemplate(body, user, { slug, kind } = {}) {
 function publishVersion(ref, body, user) {
   return tx(() => {
     const t = findTemplate(ref);
-    const v = insertVersion(t, body, actorOf(user));
+    const v = insertVersion(t, body, user);
     return { ...getTemplate(t.id), published: v };
   });
 }

@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const A = require('./auth');
 const limits = require('./limits');
 const T = require('./templates');
+const audit = require('./audit');
 const { tx, settingGet, settingSet } = require('./db');
 const { AppError, friendlyError } = require('./errors');
 
@@ -38,7 +39,7 @@ add('POST', '/setup', 'public', (c) => {
   const { shop_name, name, email, password } = c.body;
   const u = tx(() => {
     if (!A.needsSetup()) throw new AppError('This shop is already set up', 403);
-    const user = A.saveUser({ name, email, password, role: 'admin' });
+    const user = A.saveUser({ name, email, password, role: 'admin' }, null, c.client);
     if (shop_name) settingSet('shop_name', String(shop_name).trim().slice(0, 100));
     return user;
   });
@@ -51,19 +52,24 @@ add('POST', '/logout', 'tech', (c) => { if (c.user.id) A.endSessions(c.user.id);
 // ---- signed in
 add('GET', '/me', 'tech', (c) => c.user);
 add('GET', '/users', 'tech', () => A.listUsers());
-add('POST', '/users', 'admin', (c) => A.saveUser(c.body));
-add('PUT', '/users/:id', 'admin', (c) => { const u = A.saveUser(c.body, c.id); if (c.user.id === c.id) c.login(c.id); return u; });
+add('POST', '/users', 'admin', (c) => A.saveUser(c.body, null, c.who));
+add('PUT', '/users/:id', 'admin', (c) => { const u = A.saveUser(c.body, c.id, c.who); if (c.user.id === c.id) c.login(c.id); return u; });
 add('GET', '/api-keys', 'admin', () => A.listApiKeys());
-add('POST', '/api-keys', 'admin', (c) => A.createApiKey(c.body, c.user));
-add('DELETE', '/api-keys/:id', 'admin', (c) => A.revokeApiKey(c.id));
+add('POST', '/api-keys', 'admin', (c) => A.createApiKey(c.body, c.who));
+add('DELETE', '/api-keys/:id', 'admin', (c) => A.revokeApiKey(c.id, c.who));
 
 // ---- templates (MVP item 4). Every response carries the not legal advice notice.
 add('GET', '/templates', 'tech', (c) => T.listTemplates({ archived: c.query.archived === '1' }));
 add('GET', '/templates/:id', 'tech', (c) => T.getTemplate(c.params.id));
 add('GET', '/templates/:id/versions/:version', 'tech', (c) => T.getVersion(c.params.id, c.params.version));
-add('POST', '/templates', 'manager', (c) => T.createTemplate(c.body, c.user));
+add('POST', '/templates', 'manager', (c) => T.createTemplate(c.body, c.who));
 add('PUT', '/templates/:id', 'manager', (c) => T.updateTemplate(c.params.id, c.body));
-add('POST', '/templates/:id/versions', 'manager', (c) => T.publishVersion(c.params.id, c.body, c.user));
+add('POST', '/templates/:id/versions', 'manager', (c) => T.publishVersion(c.params.id, c.body, c.who));
+
+// ---- audit trail (MVP item 5). Reading it is for managers; blanking client details is for admins.
+add('GET', '/events', 'manager', (c) => audit.list(c.query));
+add('GET', '/events/verify', 'manager', (c) => audit.verify({ from: c.query.from }));
+add('POST', '/events/trim', 'admin', (c) => audit.trimClientDetails(c.body.before, c.who));
 
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
 
@@ -93,6 +99,8 @@ async function handleApi(request, path, ip = '') {
     logout: () => { headers['Set-Cookie'] = `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`; },
   };
   c.id = Number(params.id);
+  // Where the request came from, for the audit trail. setup has no user yet, so it gets client only.
+  c.client = { ip, user_agent: request.headers.get('user-agent') || '' };
 
   try {
     if (!['GET', 'HEAD'].includes(request.method)) {
@@ -112,6 +120,7 @@ async function handleApi(request, path, ip = '') {
       if (c.user.read_only && request.method !== 'GET') return json({ error: 'This API key is read only' }, 403);
       if (A.RANK[c.user.role] < A.RANK[route.access]) return json({ error: `Requires ${route.access} role` }, 403);
       if (!bearer && request.method !== 'GET' && !sameOrigin(request, url)) return json({ error: 'Cross-site request blocked' }, 403);
+      c.who = { ...c.user, ...c.client };
     } else if (request.method !== 'GET' && !sameOrigin(request, url)) return json({ error: 'Cross-site request blocked' }, 403);
     return json(await route.fn(c), 200, headers);
   } catch (e) {

@@ -18,3 +18,9 @@ All notable changes to this project are listed here. Dates are in UTC.
 - The notice "These templates are a starting point, not legal advice" is returned with every template response and shown on every template screen.
 - Canonical JSON for every hash in the app, with shared test vectors.
 - Template API: list, read, read one version, create, rename, archive, publish a new version.
+- Audit trail: every step is one event, numbered with no gaps and chained by SHA-256 to the event before it. The database refuses any change or removal of an event. A chain check names the first event that was changed, removed or reordered, and a stored head catches events cut from the end.
+- Events for every published template version (the six starter templates are recorded as published by the app itself), new and changed staff accounts, and new and revoked API keys. Staff and key events hold ids and roles only.
+- Each event keeps the IP address and user agent in their own columns, covered by the hash only through a salted digest. An admin can blank them for events before a date (POST /api/events/trim); the salt goes too, the chain still checks, and a privacy.trimmed event records it.
+- Audit API for managers and admins: GET /api/events (by signing, type or after a number) and GET /api/events/verify (the full walk, or from a given event).
+- /health now also reports the audit trail as ok or problem, without its length or hashes.
+- docs/AUDIT.md: how the chain works, how to check it yourself, and what it does and does not prove.

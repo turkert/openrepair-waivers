@@ -2,10 +2,11 @@
 // Node.js and on Cloudflare. Matches OpenRepairPOS: PBKDF2 passwords, signed session tokens with a
 // per user version, three roles, API keys shown once and stored as a hash.
 const crypto = require('node:crypto');
-const { all, get, run, kvGet, kvSet } = require('./db');
+const { all, get, run, tx, kvGet, kvSet } = require('./db');
 const { AppError } = require('./errors');
 const { now } = require('./clock');
 const limits = require('./limits');
+const audit = require('./audit');
 
 const ROLES = ['admin', 'manager', 'tech'];
 const RANK = { tech: 1, manager: 2, admin: 3 };
@@ -85,7 +86,7 @@ function login(email, password, ip = '') {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function listUsers() { return all('SELECT id, name, email, role, active, created_at FROM users ORDER BY id').map((u) => ({ ...u, active: !!u.active })); }
-function saveUser({ name, email, password, role, active } = {}, id = null) {
+function saveUser({ name, email, password, role, active } = {}, id = null, who = null) {
   if (role !== undefined && !ROLES.includes(role)) throw new AppError(`Role must be one of ${ROLES.join(', ')}`);
   if (email !== undefined && !EMAIL.test(String(email))) throw new AppError('Please enter a valid email address');
   if (password !== undefined && String(password).length < 8) throw new AppError('Password must be at least 8 characters');
@@ -103,29 +104,50 @@ function saveUser({ name, email, password, role, active } = {}, id = null) {
     if (active !== undefined) { sets.push('active = ?'); vals.push(active ? 1 : 0); }
     if (password !== undefined) { sets.push('password_hash = ?'); vals.push(hashPassword(String(password))); }
     if (password !== undefined || (role && role !== cur.role) || (active !== undefined && !!active !== !!cur.active)) sets.push('session_version = session_version + 1');
-    if (sets.length) run(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, ...vals, id);
+    if (sets.length) {
+      // Field names only: the event never holds a name, email or password.
+      const changed = ['name', 'email', 'role', 'active', 'password'].filter((k) => ({ name, email, role, active, password })[k] !== undefined);
+      tx(() => {
+        run(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`, ...vals, id);
+        const u = get('SELECT role, active FROM users WHERE id = ?', id);
+        audit.append('user.updated', { who, data: { user_id: id, changed, role: u.role, active: !!u.active } });
+      });
+    }
     return publicUser(get('SELECT * FROM users WHERE id = ?', id));
   }
   if (!name || !email || !password) throw new AppError('Name, email and password are required');
   if (get('SELECT 1 FROM users WHERE email = ?', email)) throw new AppError('A user with that email already exists');
-  const r = run('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)', String(name).trim().slice(0, 100), String(email).trim(), hashPassword(String(password)), role || 'tech');
-  return publicUser(get('SELECT * FROM users WHERE id = ?', r.lastInsertRowid));
+  const hash = hashPassword(String(password));
+  const newId = tx(() => {
+    const r = run('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)', String(name).trim().slice(0, 100), String(email).trim(), hash, role || 'tech');
+    audit.append('user.created', { who, data: { user_id: r.lastInsertRowid, role: role || 'tech' } });
+    return r.lastInsertRowid;
+  });
+  return publicUser(get('SELECT * FROM users WHERE id = ?', newId));
 }
 
 // API keys: shown once, stored only as a SHA-256 hash. A key acts as manager, or as tech with
 // GET routes only when made read only. A revoked key stays listed, marked revoked, and is refused.
 function createApiKey({ name, read_only } = {}, actor = null) {
   const key = KEY_PREFIX + crypto.randomBytes(24).toString('base64url');
-  const r = run('INSERT INTO api_keys (name, prefix, key_hash, read_only, created_by) VALUES (?, ?, ?, ?, ?)',
-    String(name || 'API key').slice(0, 100), key.slice(0, 8), sha(key), !!read_only, actor?.id || null);
+  const r = tx(() => {
+    const ins = run('INSERT INTO api_keys (name, prefix, key_hash, read_only, created_by) VALUES (?, ?, ?, ?, ?)',
+      String(name || 'API key').slice(0, 100), key.slice(0, 8), sha(key), !!read_only, actor?.id || null);
+    audit.append('apikey.created', { who: actor, data: { key_id: ins.lastInsertRowid, read_only: !!read_only } });
+    return ins;
+  });
   return { id: r.lastInsertRowid, key, name: String(name || 'API key').slice(0, 100), read_only: !!read_only };
 }
 function listApiKeys() {
   return all('SELECT id, name, prefix, read_only, created_at, last_used_at, revoked_at FROM api_keys ORDER BY id DESC')
     .map((k) => ({ ...k, read_only: !!k.read_only }));
 }
-function revokeApiKey(id) {
-  const r = run('UPDATE api_keys SET revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND revoked_at IS NULL', id);
+function revokeApiKey(id, who = null) {
+  const r = tx(() => {
+    const u = run('UPDATE api_keys SET revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND revoked_at IS NULL', id);
+    if (u.changes) audit.append('apikey.revoked', { who, data: { key_id: id } });
+    return u;
+  });
   if (!r.changes && !get('SELECT 1 FROM api_keys WHERE id = ?', id)) throw new AppError('API key not found', 404);
   return { ok: true };
 }
