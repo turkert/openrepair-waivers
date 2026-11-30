@@ -1,0 +1,25 @@
+/* Customer sign page. Large touch targets, readable at 320 px wide, light and dark. */
+.sign-main { max-width: 44rem; margin: 0 auto; padding: 16px; display: block; }
+.sign h1 { font-size: 1.5rem; line-height: 1.25; margin: 0.5rem 0 1rem; }
+.sign h2 { font-size: 1.2rem; margin: 1.5rem 0 0.5rem; }
+.sign p { margin: 0 0 1rem; overflow-wrap: anywhere; }
+.sign label { display: block; margin: 0.25rem 0; }
+.sign .check { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); margin: 0 0 12px; }
+.sign .check input[type="checkbox"] { flex: 0 0 auto; width: 28px; height: 28px; margin: 0; }
+.sign .clause { list-style: none; margin: 0 0 12px; padding: 0; }
+.sign .clause .num { font-weight: 600; }
+.sign .clause.marked { border-color: var(--accent); }
+.sign .initials { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.sign .initials input { flex: 0 1 8rem; }
+.sign .field { margin: 0 0 12px; }
+.sign .field input, .sign .field select { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
+.sign .buttons { display: flex; gap: 12px; flex-wrap: wrap; margin: 1rem 0; }
+.sign button { min-height: 44px; }
+.sign button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+.sign .pad { display: block; width: 100%; height: 180px; border: 2px dashed var(--line); border-radius: 8px; background: #fff; touch-action: none; }
+.sign .typed-mark { font-family: "Times New Roman", Times, serif; font-style: italic; font-size: 1.75rem; min-height: 2.5rem; }
+.sign .error { color: #b00020; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .sign .error { color: #ff8a80; } }
+.sign .code { font: 600 1.75rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.05em; }
+.sign .hash { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+.sign footer { max-width: 44rem; }

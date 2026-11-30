@@ -13,7 +13,7 @@ const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'self'; object-src 'none'",
 };
 
-const VERSION = '0.0.4';
+const VERSION = '0.0.5';
 
 // Startup check of the built-in supplier module. It runs once, before the first request is
 // answered. A failure blocks the staff app only; customer signing pages (added later) keep
@@ -65,6 +65,9 @@ async function handle(request, serveAsset, ip = '') {
     res = Response.json({ error: 'The parts supplier is built in and cannot be changed.' }, { status: 405, headers: { Allow: 'GET' } });
   } else if (path.startsWith('/api/')) {
     res = await handleApi(request, path.slice(4), ip);
+  } else if (/^\/s\/[^/]+$/.test(path) && ['GET', 'HEAD'].includes(request.method)) {
+    // The customer sign page. The token stays in the address; the page reads it from there.
+    res = await serveAsset('/sign.html');
   } else {
     res = await serveAsset(path === '/' ? '/index.html' : path);
   }
@@ -72,6 +75,12 @@ async function handle(request, serveAsset, ip = '') {
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
   if (path.startsWith('/api/') || path.startsWith('/mcp') || path === '/health') out.headers.set('Cache-Control', 'no-store');
+  if (path.startsWith('/s/') || path.startsWith('/api/sign/')) {
+    // A signing link is private: never cached, never indexed, never sent on as a referrer.
+    out.headers.set('Cache-Control', 'no-store');
+    out.headers.set('Referrer-Policy', 'no-referrer');
+    out.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
   return out;
 }
 

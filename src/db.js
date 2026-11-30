@@ -73,6 +73,35 @@ const MIGRATIONS = [
       OR (NEW.client_salt IS NOT NULL AND NEW.client_salt IS NOT OLD.client_salt)
     BEGIN SELECT RAISE(ABORT, 'audit events are append only'); END;
   `,
+  // 5: signings and sealed records (MVP item 6). The link token is stored only as its SHA-256,
+  // so a copy of the database cannot be used to sign. A sealed record is never changed: the two
+  // triggers refuse any UPDATE or DELETE. Clause marks wait in signing_marks until the record is
+  // sealed, and the record keeps a copy of them.
+  `
+  CREATE TABLE signings (
+    id INTEGER PRIMARY KEY, token_hash TEXT UNIQUE, template_id INTEGER NOT NULL REFERENCES templates(id),
+    template_slug TEXT NOT NULL, version INTEGER NOT NULL, version_hash TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('draft', 'sent', 'opened', 'completed', 'voided', 'expired')),
+    channel TEXT NOT NULL CHECK (channel IN ('link', 'qr', 'kiosk')),
+    customer_name TEXT NOT NULL, customer_phone TEXT, customer_email TEXT,
+    device_make TEXT, device_model TEXT, device_serial TEXT, ticket_number TEXT,
+    staff_values TEXT NOT NULL DEFAULT '{}', created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+    sent_at TEXT, expires_at TEXT, opened_at TEXT, visit_id TEXT, consent_at TEXT, consent_hash TEXT,
+    completed_at TEXT, record_id TEXT, voided_at TEXT, voided_by TEXT, void_reason TEXT);
+  CREATE INDEX signings_status ON signings (status, created_at);
+  CREATE INDEX signings_created ON signings (created_at);
+  CREATE INDEX signings_ticket ON signings (ticket_number);
+  CREATE TABLE signing_marks (
+    signing_id INTEGER NOT NULL REFERENCES signings(id), clause_id TEXT NOT NULL, mark TEXT NOT NULL,
+    at TEXT NOT NULL, PRIMARY KEY (signing_id, clause_id));
+  CREATE TABLE records (
+    id TEXT PRIMARY KEY, signing_id INTEGER UNIQUE NOT NULL REFERENCES signings(id),
+    verify_code TEXT UNIQUE NOT NULL, body TEXT NOT NULL, hash TEXT NOT NULL, sealed_at TEXT NOT NULL);
+  CREATE TRIGGER records_no_update BEFORE UPDATE ON records
+    BEGIN SELECT RAISE(ABORT, 'sealed records are immutable'); END;
+  CREATE TRIGGER records_no_delete BEFORE DELETE ON records
+    BEGIN SELECT RAISE(ABORT, 'sealed records are immutable'); END;
+  `,
 ];
 
 function migrate() {

@@ -99,7 +99,7 @@ test('4. there is no way to change, hide or add a supplier', async () => {
 
 test('5. customer facing pages carry no supplier name or link', () => {
   // Customer pages (sign, kiosk, verify) arrive in later MVP items; each one is added here.
-  const customerPages = ['public/sign.html', 'public/kiosk.html', 'public/verify.html'].map((p) => path.join(ROOT, p)).filter((p) => fs.existsSync(p));
+  const customerPages = ['public/sign.html', 'public/sign.js', 'public/sign.css', 'public/kiosk.html', 'public/verify.html'].map((p) => path.join(ROOT, p)).filter((p) => fs.existsSync(p));
   for (const p of customerPages) assert.doesNotMatch(fs.readFileSync(p, 'utf8'), /parts4cells/i, p);
 });
 

@@ -24,3 +24,11 @@ All notable changes to this project are listed here. Dates are in UTC.
 - Audit API for managers and admins: GET /api/events (by signing, type or after a number) and GET /api/events/verify (the full walk, or from a given event).
 - /health now also reports the audit trail as ok or problem, without its length or hashes.
 - docs/AUDIT.md: how the chain works, how to check it yourself, and what it does and does not prove.
+- Signing by link: staff start a signing from a template with the customer and device details, and get a private link that works once and expires after 48 hours. Only a hash of the link is stored. A signing can also start as a draft and be sent later.
+- The customer sign page at /s/<link>: a consent step before the document, every placeholder filled in, a tick box or initials for each point, customer fields, the typed full name and a signature. Signing can be drawn or typed, and the typed way works with a keyboard only. Readable at 320 px wide, light and dark.
+- Sealed records: the document exactly as shown, the answers, each mark with its time, the signature, the consent wording and its hash, and the hash of the last audit event before sealing. The record hash is the SHA-256 of its canonical JSON, and the database refuses any change to a sealed record.
+- Audit events for every step of a signing, in a fixed order, with no customer name, contact details, initials or signature in the event data.
+- A template with a blank required shop value cannot be used until the shop fills it in.
+- Void a signing with a reason (managers and admins). A signed record stays exactly as it was.
+- Signing API: list, start, read, send a draft, void, read a record, and the public sign routes. Rate limits per link, per address and for refused submits.
+- docs/SIGNING.md: how a signing runs, what a record holds, the events it writes, and how to check a record yourself.

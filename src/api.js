@@ -7,6 +7,7 @@ const A = require('./auth');
 const limits = require('./limits');
 const T = require('./templates');
 const audit = require('./audit');
+const SG = require('./signings');
 const { tx, settingGet, settingSet } = require('./db');
 const { AppError, friendlyError } = require('./errors');
 
@@ -71,6 +72,19 @@ add('GET', '/events', 'manager', (c) => audit.list(c.query));
 add('GET', '/events/verify', 'manager', (c) => audit.verify({ from: c.query.from }));
 add('POST', '/events/trim', 'admin', (c) => audit.trimClientDetails(c.body.before, c.who));
 
+// ---- signings (MVP item 6). Staff start a signing; the customer signs on the public routes below.
+add('GET', '/signings', 'tech', (c) => SG.listSignings(c.query));
+add('POST', '/signings', 'tech', (c) => SG.createSigning(c.body, c.who, c.origin));
+add('GET', '/signings/:id', 'tech', (c) => SG.getSigning(c.id));
+add('POST', '/signings/:id/send', 'tech', (c) => SG.sendSigning(c.id, c.body, c.who, c.origin));
+add('POST', '/signings/:id/void', 'manager', (c) => SG.voidSigning(c.id, c.body, c.who));
+add('GET', '/records/:id', 'tech', (c) => SG.getRecord(c.params.id));
+
+// ---- the customer sign page (public, by link token, rate limited per token and per address)
+add('GET', '/sign/:token', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.openForCustomer(c.params.token, c.query.visit, c.client); });
+add('POST', '/sign/:token/events', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.customerEvent(c.params.token, c.body, c.client); });
+add('POST', '/sign/:token/complete', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.complete(c.params.token, c.body, c.client); });
+
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
 
 // Cookie signed writes must come from our own pages (CSRF protection), as in OpenRepairPOS.
@@ -94,7 +108,7 @@ async function handleApi(request, path, ip = '') {
   let params;
   try { params = Object.fromEntries(route.keys.map((k, i) => [k, decodeURIComponent(path.match(route.re)[i + 1])])); } catch { return json({ error: 'Bad request' }, 400); }
   const c = {
-    params, ip, body: {}, query: Object.fromEntries(url.searchParams),
+    params, ip, body: {}, query: Object.fromEntries(url.searchParams), origin: url.origin,
     login: (id) => { headers['Set-Cookie'] = `${COOKIE}=${encodeURIComponent(A.makeSession(id))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${14 * 86400}${secure}`; },
     logout: () => { headers['Set-Cookie'] = `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`; },
   };

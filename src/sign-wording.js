@@ -1,0 +1,48 @@
+// Wording on the customer sign page (MVP item 6). Written from scratch for OpenRepair Waivers.
+// It names no law and never says a signature is legally valid. The consent text and the typed
+// signature confirm line are hashed, and the hash goes into every sealed record, so a record shows
+// exactly which wording the customer saw. A shop edited version arrives with the Settings screen.
+//
+// No parts supplier is named anywhere on these screens. test/supplier.test.js and
+// test/signing.test.js check that.
+'use strict';
+const { hashOf } = require('./canonical');
+
+const CONSENT = Object.freeze({
+  version: 1,
+  title: 'Before you sign',
+  body: '{{shop.name}} is asking you to read and sign this document on a screen instead of on paper. If you agree, your typed name and drawn signature will be saved together with the date, the time and details of the device you sign on, as a record of what you agreed to. You will get a copy of the signed document. If you would rather sign on paper, tell a member of staff.',
+  checkbox: 'I agree to sign this document electronically.',
+  continue_button: 'Continue',
+  paper_button: 'I would rather sign on paper.',
+  declined: 'No problem. Please tell a member of staff that you would like a paper copy. Nothing has been signed.',
+});
+
+const SIGN = Object.freeze({
+  top_line: 'Please read this document. Tick or initial each numbered point, then sign at the bottom.',
+  clause_not_marked: 'Please tick this point before you sign. Ask a member of staff if anything is unclear.',
+  initials_label: 'Your initials',
+  typed_name_label: 'Type your full name',
+  pad_label: 'Sign here with your finger or a pen',
+  clear_button: 'Clear',
+  typed_switch: 'Type my signature instead',
+  drawn_switch: 'Draw my signature instead',
+  typed_confirm: 'I agree that the name I typed in the box above is my signature.',
+  sign_button: 'Sign and finish',
+  above_button: 'By pressing Sign and finish, I confirm I have read this document and I am signing it.',
+  empty_pad: 'Please draw your signature in the box.',
+  done_title: 'Signed. Thank you.',
+  done_body: 'Your verify code is shown below. Anyone with this code can check that this document has not been changed since you signed it.',
+  done_kiosk: 'Please hand the tablet back to a member of staff. This screen clears in 20 seconds.',
+  copy_soon: 'A downloadable copy of your signed document is something we are working on. Until then, ask the shop for a printed copy.',
+  expired: 'This signing link has expired or was already used. Please ask {{shop.name}} for a new one.',
+  footer: 'Signing for {{shop.name}}. Ticket {{ticket.number}}.',
+  footer_no_ticket: 'Signing for {{shop.name}}.',
+  empty_value: 'none',
+});
+
+// The parts of the wording that go into a record, each with its own hash.
+const consentHash = () => hashOf({ version: CONSENT.version, title: CONSENT.title, body: CONSENT.body, checkbox: CONSENT.checkbox });
+const typedConfirmHash = () => hashOf({ typed_confirm: SIGN.typed_confirm });
+
+module.exports = { CONSENT, SIGN, consentHash, typedConfirmHash };

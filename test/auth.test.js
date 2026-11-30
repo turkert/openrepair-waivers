@@ -145,6 +145,7 @@ test('limits: a changed limit takes effect at once, and zero is refused', { skip
   assert.throws(() => limits.hit('sign_token', 't1'), (e) => e.status === 429 && Number(e.headers['Retry-After']) > 0);
   limits.setLimit('sign_token', 3);
   limits.hit('sign_token', 't1');
+  limits.setLimit('sign_token', limits.DEFAULTS.sign_token[0]); // back to the default for later tests
 });
 
 test('a tampered or unsigned session cookie is rejected', async () => {
@@ -181,6 +182,16 @@ const MATRIX = [
   ['GET', '/events', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['GET', '/events/verify', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['POST', '/events/trim', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
+  ['GET', '/signings', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/signings', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['GET', '/signings/:id', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/signings/:id/send', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/signings/:id/void', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
+  ['GET', '/records/:id', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  // Public customer routes: an unknown link gets 410 whoever asks.
+  ['GET', '/sign/:token', { none: 410, tech: 410 }],
+  ['POST', '/sign/:token/events', { none: 410, tech: 410 }],
+  ['POST', '/sign/:token/complete', { none: 410, tech: 410 }],
 ];
 
 test('every API route has a row in the role matrix, and no route touches a supplier', { skip: !NODE }, () => {

@@ -1,0 +1,92 @@
+# Signing by link
+
+This page explains how a customer signs a document in OpenRepair Waivers, what is stored, and what each step writes to the audit trail. The sign page, the consent wording and the records are built in. Kiosk mode, QR codes, PDF copies, the public verify page and email sending are separate items that we're working on.
+
+The templates and the consent wording are a starting point, not legal advice. We do not claim that a signature made with this app is valid in any place. Have your documents and your process checked by a qualified person where your shop operates.
+
+## How a signing runs
+
+1. A member of staff starts a signing: they pick a template and enter the customer's name, phone and email, the device make, model and serial or IMEI, the ticket number, and any field the template asks staff to fill in (for example the part grade).
+2. The app makes a link such as `https://your-shop.example/s/Xq3...`. Staff copy it, show it, or open it on the shop tablet. The link is shown once.
+3. The customer opens the link. The first screen asks them to agree to sign on a screen instead of on paper. They can say no and ask for paper; the link then stays open in case they change their mind.
+4. After they agree, the document appears with every placeholder filled in. They tick or initial each numbered point, fill in any field the template asks them for, type their full name and sign.
+5. The server checks everything, builds the sealed record, and shows the customer a verify code.
+
+A signing can be started as a draft and sent later. A draft has no link and no expiry until it is sent.
+
+## Signing on a screen without drawing
+
+The sign page always offers two ways to sign: drawing on the pad with a finger, pen or mouse, or typing the signature and ticking a box that says the typed name is the customer's signature. The typed way works with a keyboard only. The record and the audit trail say which way was used. A shop can turn the typed way off (setting `allow_typed_signature`, on by default; the Settings screen for it is something we're working on). Customers who cannot draw would then have no way to sign on screen.
+
+A drawing needs at least two strokes or 20 points, so a dot or a short scratch is refused with a clear message.
+
+## The link
+
+- 128 random bits, written as 22 letters, digits, `-` and `_`.
+- Only the SHA-256 of the token is stored, so a copy of the database cannot be used to sign.
+- It works for one signing. It stops working when the document is signed, when the signing is voided, and when it expires (48 hours after it was sent by default; settings key `link_hours`, from 1 hour to 30 days).
+- An unknown, used, void or expired link all get the same answer, so the page tells nobody which links exist.
+- The page and its data are sent with `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`.
+- Requests are rate limited per link (60 per 10 minutes) and per address (120 per 10 minutes), and refused submits per link (5 per 10 minutes). See `src/limits.js`.
+
+## A template must be ready before it can be used
+
+The starter templates leave every price, period and warranty term blank on purpose. A signing cannot start from a template that still has a required shop field with no value. The error names the fields to fill in. Fill them in and publish a new version of the template.
+
+## What a sealed record holds
+
+The record is one JSON object. Its hash is the SHA-256 of its canonical JSON (see `src/canonical.js`). It holds:
+
+- the record id and the verify code
+- the shop name
+- the template short name, version and version hash
+- the document exactly as shown, with every placeholder filled in (an empty optional value shows as `none`)
+- every field value (shop, staff and customer)
+- each clause mark (ticked, or the initials) with its time
+- the signature: pen strokes as whole number points with the pad size, or the typed text with the exact confirm wording and its hash
+- the typed full name and the exact label of the button that was pressed
+- the customer's name, phone and email as entered by staff, the device details, the ticket number and the channel
+- the consent wording shown, its hash and when it was accepted
+- when the signing was created, opened and signed, an offline flag, and the hash of the last audit event before sealing
+
+The database refuses any change to a sealed record or its removal. Voiding a signing marks the signing as void and keeps the record exactly as it was.
+
+## Audit events
+
+Each step writes one event, in this order for a normal signing:
+
+| Step | Event | Data |
+| --- | --- | --- |
+| Staff start the signing | signing.created | template, version, version hash, channel |
+| The link is made | signing.sent | how (link_copied, qr_shown, kiosk), expiry time |
+| The customer opens the link (once per visit) | document.opened | none |
+| The consent screen is shown | consent.shown | consent wording hash and version |
+| The customer agrees | consent.accepted | consent wording hash and version |
+| The document is shown | document.shown | template version hash |
+| Each point is ticked or initialled | clause.marked | clause id and kind |
+| The customer presses Sign and finish | signature.captured | drawn or typed, button label |
+| The record is stored | record.sealed | record id, record hash, version hash, verify code |
+
+Other events: consent.declined, signing.voided (with the reason), signing.expired. Event data never holds the customer's name, phone, email, initials or signature. Those live only in the record. A refused step writes no event.
+
+## API
+
+| Method and path | Role | What it does |
+| --- | --- | --- |
+| GET /api/signings | tech | List, newest first. Query: status, before, limit |
+| POST /api/signings | tech | Start a signing. Body: template, channel, customer, device, ticket_number, fields, draft. Returns the signing and, unless it is a draft, the link (shown once) |
+| GET /api/signings/:id | tech | The signing, its clause marks, its events and its record summary |
+| POST /api/signings/:id/send | tech | Send a draft. Body: via. Returns the link (shown once) |
+| POST /api/signings/:id/void | manager | Void with a reason. A signed record stays |
+| GET /api/records/:id | tech | The sealed record and its hash |
+| GET /api/sign/:token | public | The sign page data. Query: visit |
+| POST /api/sign/:token/events | public | consent.accepted (with agree true), consent.declined, clause.marked (with clause and, for initials, initials) |
+| POST /api/sign/:token/complete | public | fields, typed_name, signature, button_label. Seals the record and returns the verify code |
+
+## Checking a record yourself
+
+Fetch `GET /api/records/:id`, take the `record` object, write it as canonical JSON with `src/canonical.js` and hash it with SHA-256. The result must equal `hash`. The record's `last_event_hash` must equal the hash of the signature.captured event for that signing, and the record.sealed event right after it carries the same record hash.
+
+## What it does not prove
+
+The shop runs its own copy and controls its own database. The record and the audit trail show that a record was not changed by accident or by a casual edit after it was sealed. They are not a qualified or certified electronic signature. See `docs/AUDIT.md`.
