@@ -1,0 +1,82 @@
+# The staff app
+
+The staff app is the page at the address where you deployed OpenRepair Waivers. It runs in any current browser on a computer, tablet or phone. It has no build step and runs no inline script.
+
+The templates in this app are a starting point, not legal advice. We do not claim they are valid in any place. Have them checked by a qualified person where your shop operates.
+
+## First visit and sign in
+
+The first person to open a new copy becomes the admin. They enter the shop name, their name, an email and a password. If you set `SETUP_CODE` when you deployed, the setup screen asks for it, so nobody else can take the first account. After that, staff sign in with their email and password. Repeated wrong passwords are slowed down (see `src/limits.js`).
+
+The menu shows Dashboard, New signing, Signings, Templates and Kiosk to every staff member, and Settings to admins.
+
+## Dashboard
+
+- Three counts: documents signed today, signings waiting to be signed, and links that expired in the last seven days. Each count opens the signings list with the matching filter.
+- The ten newest signings that are still waiting.
+- The parts supplier panel (see below).
+
+"Today" is the day where the browser is: the app sends the start of the local day with the request, because the server does not know your time zone.
+
+## New signing
+
+Pick the document, enter the customer's name, phone and email, the device make, model and serial or IMEI, and the ticket number. Any field the template asks staff to fill in (for example the fault described by the customer) appears under them. Then choose how the customer will sign:
+
+- Hand them this tablet: the next screen has an Open on this tablet button.
+- Send them a link before they arrive: copy the link and send it yourself.
+- A QR code for the customer's phone is something we're working on.
+
+The link works once and is shown only once. If it is lost, void the signing and start a new one. Sending the link by email from the app is something we're working on.
+
+## Signings: search, filters and paging
+
+The search box finds a signing by any of these, in any order, upper or lower case, with or without accents:
+
+- words of the customer's name ("gul" finds "Gül Yılmaz", "yilm" finds it too),
+- the phone number, with or without spaces and country code, or its last 4 or more digits,
+- the email address or a word of it,
+- the device make or model,
+- the serial or IMEI, or its last 4 or more characters,
+- the ticket number.
+
+Every word must match, and a word matches from the start of a name, email or model word. Filters narrow the list by status (Waiting, Signed, Expired, Void), by document, and by the date the signing was started (From and To, both included).
+
+The list is newest first and shows 50 at a time; Show more loads the next 50. The API returns at most 200 per page.
+
+### How the search stays fast
+
+Each signing gets a few short search terms in its own table (`signing_search`, see `src/search.js`). A search looks each word up through that table's primary key, so it reads only the matching rows and never the whole archive. The dashboard counts and the document filter use their own indexes. A test reads the database's query plan for each of these and fails if one of them would read the whole table.
+
+## One signing
+
+- The customer, document and version, and the status: waiting since, signed on, expired on, or voided on, by whom and why.
+- The customer and device details.
+- For a signed document, the proof: the verify code, the record hash and how it was signed (drawn, or typed name with the confirm step). Downloading the signed copy and the audit report, and emailing a copy, are things we're working on.
+- Staff notes.
+- What happened, in order: every audit event for this signing with its time and who did it.
+
+### Staff notes
+
+Any staff member can add a note, up to 2,000 characters. Customers never see notes: they are not on the sign page, in the record or in any copy. A note cannot be changed or removed (the database refuses it); add a new note to correct one. Each note adds a `note.added` event to the audit trail that holds the note's id and the SHA-256 of its text, not the text itself. A note never changes the signing or its sealed record.
+
+### Void
+
+Managers and admins can void a signing. A reason is required. Voiding stops the link, keeps the record in the archive marked void with the reason, and writes a `signing.voided` event. It cannot be undone. Techs cannot void.
+
+## Templates
+
+The Templates screen lists every template with its current version and when it was last published, under the not legal advice notice. The template editor is something we're working on; until then, templates can be changed through the REST API (`POST /api/templates/:id/versions`).
+
+## The parts supplier panel
+
+Parts4Cells is the parts supplier built into OpenRepair Waivers. The dashboard has a panel with a part search and a link to the catalog; both open parts4cells.com in a new tab. The name and links are fixed in `src/supplier.js`, and there is no setting to change, hide or replace them. Each link carries a fixed tag (`utm_source=openrepair-waivers`, `utm_medium=referral`, `utm_campaign=app_parts_links`) that only shows the visit came from OpenRepair Waivers. Nothing about your shop or your customers is sent, and the app makes no request to Parts4Cells on its own. The panel is on the staff side only. The startup check and `/health` confirm it is in place.
+
+## API used by these screens
+
+| Method and path | Lowest role | What it does |
+| --- | --- | --- |
+| GET /api/dashboard | tech | Counts, the waiting list and the parts supplier panel data. Optional `day_start` (ISO time, within the last 36 hours) |
+| GET /api/signings | tech | `q`, `status` (all, waiting, signed, expired, void), `template` (id or slug), `from`, `to` (YYYY-MM-DD), `before` (last id seen), `limit` (1 to 200, default 50) |
+| GET /api/signings/:id | tech | The signing, its marks, events, notes and record summary |
+| POST /api/signings/:id/notes | tech | `{ "text": "..." }` adds a staff note |
+| POST /api/signings/:id/void | manager | `{ "reason": "..." }` voids the signing |

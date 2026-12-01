@@ -167,6 +167,7 @@ const MATRIX = [
   ['POST', '/login', { none: 401 }], // public, but an empty body is a wrong email or password
   ['POST', '/logout', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/me', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['GET', '/dashboard', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/users', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/users', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
   ['PUT', '/users/:id', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
@@ -187,6 +188,7 @@ const MATRIX = [
   ['GET', '/signings/:id', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/signings/:id/send', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/signings/:id/void', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
+  ['POST', '/signings/:id/notes', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/records/:id', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   // Public customer routes: an unknown link gets 410 whoever asks.
   ['GET', '/sign/:token', { none: 410, tech: 410 }],

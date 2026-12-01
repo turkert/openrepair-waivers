@@ -102,6 +102,26 @@ const MIGRATIONS = [
   CREATE TRIGGER records_no_delete BEFORE DELETE ON records
     BEGIN SELECT RAISE(ABORT, 'sealed records are immutable'); END;
   `,
+  // 6: the signings archive (MVP item 7). Search terms for each signing (see src/search.js), read
+  // through the primary key so a search never reads the whole table; indexes for the dashboard
+  // counts and the template filter; and staff notes. A note is never changed or removed: the two
+  // triggers refuse it, and each note is also an audit event that holds the hash of its text.
+  `
+  CREATE TABLE signing_search (
+    term TEXT NOT NULL, signing_id INTEGER NOT NULL REFERENCES signings(id),
+    PRIMARY KEY (term, signing_id)) WITHOUT ROWID;
+  CREATE INDEX signings_completed ON signings (completed_at);
+  CREATE INDEX signings_expires ON signings (status, expires_at);
+  CREATE INDEX signings_template ON signings (template_id, id);
+  CREATE TABLE signing_notes (
+    id INTEGER PRIMARY KEY, signing_id INTEGER NOT NULL REFERENCES signings(id), body TEXT NOT NULL,
+    body_hash TEXT NOT NULL, author TEXT NOT NULL, at TEXT NOT NULL);
+  CREATE INDEX signing_notes_signing ON signing_notes (signing_id, id);
+  CREATE TRIGGER signing_notes_no_update BEFORE UPDATE ON signing_notes
+    BEGIN SELECT RAISE(ABORT, 'staff notes cannot be changed'); END;
+  CREATE TRIGGER signing_notes_no_delete BEFORE DELETE ON signing_notes
+    BEGIN SELECT RAISE(ABORT, 'staff notes cannot be changed'); END;
+  `,
 ];
 
 function migrate() {

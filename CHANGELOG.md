@@ -5,6 +5,15 @@ All notable changes to this project are listed here. Dates are in UTC.
 ## Unreleased
 
 ### Added
+- Staff app: setup and sign in screens, a menu by role, and a footer with the version. Built with plain JavaScript, no inline script, and every value set as text.
+- Dashboard: signed today, waiting to be signed and links expired this week, the ten newest waiting signings, and the parts supplier panel with a part search and a catalog link.
+- New signing screen: pick the document, enter the customer and device, fill the staff fields the template asks for, then copy the link or open it on this tablet.
+- Signings archive: search by name, phone, email, device, serial or IMEI and ticket number, with accents and case ignored and the last 4 or more digits of a phone or serial accepted; filters by status, document and date; newest first, 50 per page.
+- Search terms in their own table, read through its primary key, and indexes for the dashboard counts and the document filter. A test checks the query plans so no search reads the whole table.
+- Signing view: status line, customer and device details, the proof box (verify code, record hash, drawn or typed), staff notes, the void dialog and every audit event in order.
+- Staff notes: any staff member can add one; customers never see them; they cannot be changed or removed; each adds a note.added event that holds the note's hash, not its text; a note never changes the sealed record.
+- GET /api/dashboard and POST /api/signings/:id/notes. GET /api/signings takes q, template, from and to, and the status words waiting, signed and void. GET /api/status returns the version.
+- docs/STAFF-APP.md.
 - Project skeleton: one fetch handler shared by Node.js 22.5+ and Cloudflare Workers, SQLite through node:sqlite or a Durable Object, append only migrations, and a /health endpoint.
 - Built-in parts supplier module (Parts4Cells) in core code, with a dashboard panel and a template editor parts link on the staff side, a startup check, a health check and tests that fail if the module, its placements or its links change.
 - Security headers and a strict Content-Security-Policy on every response.

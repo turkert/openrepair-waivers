@@ -217,9 +217,9 @@ function templateOut(t) {
 }
 
 function listTemplates({ archived } = {}) {
-  const rows = all(`SELECT t.*, v.hash AS active_hash FROM templates t LEFT JOIN template_versions v ON v.template_id = t.id AND v.version = t.active_version
+  const rows = all(`SELECT t.*, v.hash AS active_hash, v.published_at AS active_published_at FROM templates t LEFT JOIN template_versions v ON v.template_id = t.id AND v.version = t.active_version
     ${archived ? '' : 'WHERE t.archived = 0'} ORDER BY t.id`);
-  return { notice: NOTICE, templates: rows.map((t) => ({ ...templateOut(t), active_hash: t.active_hash })) };
+  return { notice: NOTICE, templates: rows.map((t) => ({ ...templateOut(t), active_hash: t.active_hash, published_at: t.active_published_at })) };
 }
 
 function getTemplate(ref) {

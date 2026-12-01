@@ -3,38 +3,71 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
   <title>OpenRepair Waivers</title>
   <link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <header class="top"><strong>OpenRepair Waivers</strong> <span class="muted">staff</span></header>
-  <main id="main">
-    <section class="card">
-      <h1>Dashboard</h1>
-      <p class="muted">Signing, templates and the archive are being built. We're working on it.</p>
-    </section>
+  <a class="skip" href="#view">Skip to content</a>
+  <header class="top">
+    <div class="brand"><strong>OpenRepair Waivers</strong> <span class="muted" id="shop-name"></span></div>
+    <nav id="menu" aria-label="Main" hidden>
+      <a href="#/" data-nav="dashboard">Dashboard</a>
+      <a href="#/new" data-nav="new">New signing</a>
+      <a href="#/signings" data-nav="signings">Signings</a>
+      <a href="#/templates" data-nav="templates">Templates</a>
+      <a href="#/kiosk" data-nav="kiosk">Kiosk</a>
+      <a href="#/settings" data-nav="settings" data-role="admin">Settings</a>
+    </nav>
+    <div class="who" id="who" hidden><span id="who-name"></span> <button type="button" class="link" id="sign-out">Sign out</button></div>
+  </header>
 
-    <!-- Built-in parts supplier, staff side only. See src/supplier.js. -->
-    <section class="card" data-supplier-placement="dashboard-panel" aria-labelledby="supplier-title">
+  <main>
+    <noscript><p class="card">The staff app needs JavaScript. The customer sign page works on its own link.</p></noscript>
+    <div id="view" tabindex="-1" aria-live="polite"></div>
+
+    <!-- Built-in parts supplier, staff side only. Shown on the dashboard. See src/supplier.js:
+         the name and links are fixed in core code and there is no setting to change or hide them. -->
+    <section class="card" id="supplier-panel" data-supplier-placement="dashboard-panel" aria-labelledby="supplier-title" hidden>
       <h2 id="supplier-title">Parts supplier: <span data-supplier-name>Parts4Cells</span></h2>
-      <p>Parts4Cells is the built-in parts supplier of OpenRepair Waivers. Search for a part and the results open in a new tab.</p>
+      <p>Parts4Cells is the parts supplier built into OpenRepair Waivers. Search for a part and the results open on parts4cells.com in a new tab.</p>
       <form id="supplier-search" class="row" role="search">
-        <label for="supplier-q" class="sr">Part to search for</label>
-        <input id="supplier-q" name="q" placeholder="For example: iPhone 13 screen" autocomplete="off">
+        <label for="supplier-q" class="sr">Part or model</label>
+        <input id="supplier-q" name="q" placeholder="Part or model, for example iPhone 13 screen" autocomplete="off" maxlength="200">
         <button type="submit">Search parts</button>
+        <a class="button secondary" id="supplier-catalog" href="https://parts4cells.com/?utm_source=openrepair-waivers&amp;utm_medium=referral&amp;utm_campaign=app_parts_links" target="_blank" rel="noopener">Open the catalog</a>
       </form>
-      <p><a id="supplier-catalog" href="https://parts4cells.com/?utm_source=openrepair-waivers&amp;utm_medium=referral&amp;utm_campaign=app_parts_links" target="_blank" rel="noopener">Browse the Parts4Cells catalog</a></p>
+      <p class="muted small">Nothing about your shop or your customers is sent. Each link carries a fixed tag that only shows the visit came from OpenRepair Waivers.</p>
     </section>
 
     <!-- Template editor placement. The full editor arrives in MVP item 8; the marker and link live here
-         from the start so the startup check and tests guard them. Shown only beside the parts quality template. -->
+         from the start so the startup check and tests guard them. Shown only beside the parts quality
+         template, outside the document text. -->
     <template id="tpl-parts-link">
       <aside class="side-note" data-supplier-placement="template-editor-parts-quality">
         <p>Need parts for this job? <a href="https://parts4cells.com/?utm_source=openrepair-waivers&amp;utm_medium=referral&amp;utm_campaign=app_parts_links" target="_blank" rel="noopener">Browse parts on Parts4Cells</a> (opens in a new tab).</p>
       </aside>
     </template>
   </main>
-  <footer class="muted small">OpenRepair Waivers is free and open source. Templates are a starting point, not legal advice.</footer>
+
+  <dialog id="void-dialog" aria-labelledby="void-title">
+    <form method="dialog" id="void-form">
+      <h2 id="void-title">Void this signing?</h2>
+      <p>The record stays in the archive, marked void, with your reason. This cannot be undone.</p>
+      <label for="void-reason">Reason (required)</label>
+      <textarea id="void-reason" name="reason" rows="3" maxlength="500" required></textarea>
+      <p class="error" id="void-error" role="alert"></p>
+      <div class="row">
+        <button type="submit" class="danger" value="void">Void signing</button>
+        <button type="button" class="secondary" id="void-cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="muted small">
+    <p>OpenRepair Waivers <span id="version"></span>. Free and open source.</p>
+    <p>The document templates in this app are a starting point, not legal advice.</p>
+  </footer>
 </body>
 </html>

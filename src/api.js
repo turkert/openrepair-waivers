@@ -10,6 +10,7 @@ const audit = require('./audit');
 const SG = require('./signings');
 const { tx, settingGet, settingSet } = require('./db');
 const { AppError, friendlyError } = require('./errors');
+const { VERSION } = require('./version');
 
 const COOKIE = 'orw_session';
 const routes = [];
@@ -31,6 +32,7 @@ add('GET', '/status', 'public', () => ({
   setup_required: A.needsSetup(),
   setup_code_required: A.needsSetup() && !!setupCode(),
   shop_name: settingGet('shop_name') || '',
+  version: VERSION,
 }));
 add('POST', '/setup', 'public', (c) => {
   limits.hit('setup_ip', c.ip);
@@ -52,6 +54,7 @@ add('POST', '/logout', 'tech', (c) => { if (c.user.id) A.endSessions(c.user.id);
 
 // ---- signed in
 add('GET', '/me', 'tech', (c) => c.user);
+add('GET', '/dashboard', 'tech', (c) => SG.dashboard(c.query));
 add('GET', '/users', 'tech', () => A.listUsers());
 add('POST', '/users', 'admin', (c) => A.saveUser(c.body, null, c.who));
 add('PUT', '/users/:id', 'admin', (c) => { const u = A.saveUser(c.body, c.id, c.who); if (c.user.id === c.id) c.login(c.id); return u; });
@@ -78,6 +81,7 @@ add('POST', '/signings', 'tech', (c) => SG.createSigning(c.body, c.who, c.origin
 add('GET', '/signings/:id', 'tech', (c) => SG.getSigning(c.id));
 add('POST', '/signings/:id/send', 'tech', (c) => SG.sendSigning(c.id, c.body, c.who, c.origin));
 add('POST', '/signings/:id/void', 'manager', (c) => SG.voidSigning(c.id, c.body, c.who));
+add('POST', '/signings/:id/notes', 'tech', (c) => SG.addNote(c.id, c.body, c.who));
 add('GET', '/records/:id', 'tech', (c) => SG.getRecord(c.params.id));
 
 // ---- the customer sign page (public, by link token, rate limited per token and per address)

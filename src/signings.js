@@ -18,6 +18,8 @@ const random = require('./random');
 const audit = require('./audit');
 const limits = require('./limits');
 const W = require('./sign-wording');
+const search = require('./search');
+const supplier = require('./supplier');
 
 const RECORD_FORMAT = 'openrepair-waivers-record';
 const RECORD_FORMAT_VERSION = 1;
@@ -225,6 +227,7 @@ function createSigning(body, who, origin) {
     template.id, template.slug, version.version, version.hash, channel, name, phone, email, make, model, serial, ticket,
     canonical(staff), audit.actorOf(who), iso());
     const id = Number(r.lastInsertRowid);
+    search.indexSigning(findSigning(id));
     audit.append('signing.created', { who, signing_id: id, data: { template: template.slug, version: version.version, version_hash: version.hash, channel } });
     let link = null;
     if (!body.draft) {
@@ -262,26 +265,141 @@ function expireDue() {
   return due.length;
 }
 
-function listSignings({ status, before, limit } = {}) {
-  expireDue();
+// Status words used by the archive screen, on top of the stored statuses.
+const STATUS_FILTER = {
+  waiting: ['draft', 'sent', 'opened'], signed: ['completed'], void: ['voided'],
+  draft: ['draft'], sent: ['sent'], opened: ['opened'], completed: ['completed'], voided: ['voided'], expired: ['expired'],
+};
+const MAX_PAGE = 200;
+
+function dayStart(value, what) {
+  if (value === undefined || value === null || value === '') return null;
+  const v = String(value);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(`${v}T00:00:00Z`))) throw new AppError(`${what} must be a date as YYYY-MM-DD`);
+  return `${v}T00:00:00.000Z`;
+}
+const nextDay = (start) => new Date(Date.parse(start) + 86400e3).toISOString();
+
+// The SQL for one page of the archive. Kept apart so a test can check its query plan.
+function listQuery({ q, status, template, from, to, before, limit } = {}) {
   const where = []; const vals = [];
-  if (status) {
-    if (!['draft', 'sent', 'opened', 'completed', 'voided', 'expired'].includes(status)) throw new AppError('Unknown status');
-    where.push('status = ?'); vals.push(status);
+  for (const w of search.queryWords(q)) {
+    where.push('id IN (SELECT signing_id FROM signing_search WHERE term >= ? AND term < ?)');
+    vals.push(w, `${w}￿`);
   }
-  if (before !== undefined && before !== '') { where.push('id < ?'); vals.push(Number(before) || 0); }
-  const n = Math.min(Math.max(Number(limit) || 50, 1), 200);
-  const rows = all(`SELECT * FROM signings ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`, ...vals, n);
-  return { signings: rows.map(signingOut), next_before: rows.length === n ? rows[rows.length - 1].id : null };
+  if (status !== undefined && status !== '' && status !== 'all') {
+    const list = STATUS_FILTER[status];
+    if (!list) throw new AppError('Unknown status');
+    where.push(`status IN (${list.map(() => '?').join(', ')})`); vals.push(...list);
+  }
+  if (template !== undefined && template !== '') {
+    const t = /^\d+$/.test(String(template)) ? get('SELECT id FROM templates WHERE id = ?', Number(template)) : get('SELECT id FROM templates WHERE slug = ?', String(template));
+    if (!t) throw new AppError('Template not found', 404);
+    where.push('template_id = ?'); vals.push(t.id);
+  }
+  const f = dayStart(from, 'From'); const t = dayStart(to, 'To');
+  if (f) { where.push('created_at >= ?'); vals.push(f); }
+  if (t) { where.push('created_at < ?'); vals.push(nextDay(t)); }
+  if (f && t && f > t) throw new AppError('From is after To');
+  if (before !== undefined && before !== '') {
+    if (!/^\d+$/.test(String(before))) throw new AppError('before must be a signing id');
+    where.push('id < ?'); vals.push(Number(before));
+  }
+  const n = Math.min(Math.max(Number(limit) || 50, 1), MAX_PAGE);
+  const sql = `SELECT * FROM signings ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`;
+  return { sql, vals: [...vals, n], n };
+}
+
+const templateNames = () => Object.fromEntries(all('SELECT id, name FROM templates').map((t) => [t.id, t.name]));
+
+// GET /api/signings: search and filters, newest first, paged with before (the last id seen).
+function listSignings(params = {}) {
+  search.backfill();
+  expireDue();
+  const { sql, vals, n } = listQuery(params);
+  const rows = all(sql, ...vals);
+  const names = templateNames();
+  return {
+    signings: rows.map((r) => ({ ...signingOut(r), template_name: names[r.template_id] || r.template_slug })),
+    next_before: rows.length === n ? rows[rows.length - 1].id : null,
+  };
+}
+
+// GET /api/dashboard. dayStart is the start of today where the shop is, sent by the staff app
+// (the server does not know the shop's time zone); it must be within the last 36 hours.
+function dashboard({ day_start } = {}) {
+  search.backfill();
+  expireDue();
+  const nowMs = now();
+  let start;
+  if (day_start) {
+    const t = Date.parse(String(day_start));
+    if (Number.isNaN(t) || t > nowMs || t < nowMs - 36 * 3600e3) throw new AppError('day_start must be the start of today');
+    start = new Date(t).toISOString();
+  } else start = `${new Date(nowMs).toISOString().slice(0, 10)}T00:00:00.000Z`;
+  const weekAgo = new Date(nowMs - 7 * 86400e3).toISOString();
+  const count = (sql, ...p) => get(sql, ...p).n;
+  const waitingRows = all("SELECT * FROM signings WHERE status IN ('draft', 'sent', 'opened') ORDER BY id DESC LIMIT 10");
+  const names = templateNames();
+  return {
+    signed_today: count("SELECT COUNT(*) AS n FROM signings WHERE completed_at >= ? AND status = 'completed'", start),
+    waiting: count("SELECT COUNT(*) AS n FROM signings WHERE status IN ('draft', 'sent', 'opened')"),
+    expired_this_week: count("SELECT COUNT(*) AS n FROM signings WHERE status = 'expired' AND expires_at >= ?", weekAgo),
+    waiting_list: waitingRows.map((r) => ({ ...signingOut(r), template_name: names[r.template_id] || r.template_slug })),
+    day_start: start,
+    // The built-in parts supplier panel. Fixed data from src/supplier.js; nothing here is a setting.
+    supplier: supplier.placementData(),
+  };
+}
+
+// Who an actor string names, for staff screens only.
+function actorName(actor) {
+  if (!actor) return null;
+  const [kind, id] = String(actor).split(':');
+  if (kind === 'user') return get('SELECT name FROM users WHERE id = ?', Number(id))?.name || 'A former staff member';
+  if (kind === 'key') return `API key: ${get('SELECT name FROM api_keys WHERE id = ?', Number(id))?.name || 'removed key'}`;
+  if (kind === 'customer') return 'Customer';
+  return 'The app';
+}
+
+const NOTE_MAX = 2000;
+
+// POST /api/signings/:id/notes. A staff note never changes the signing or its sealed record. The
+// note text stays in signing_notes; the audit event holds only its id and hash.
+function addNote(id, body, who) {
+  const raw = typeof body.text === 'string' ? body.text.normalize('NFC').replace(/\r\n?/g, '\n').trim() : body.text;
+  if (raw === undefined || raw === null || raw === '') throw new AppError('Write a note first');
+  if (typeof raw !== 'string') throw new AppError('A note must be text');
+  if (raw.length > NOTE_MAX) throw new AppError(`A note can be up to ${NOTE_MAX} characters`);
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(raw)) throw new AppError('A note cannot hold control characters');
+  return tx(() => {
+    const s = findSigning(id);
+    const at = iso();
+    const hash = sha256(raw);
+    const r = run('INSERT INTO signing_notes (signing_id, body, body_hash, author, at) VALUES (?, ?, ?, ?, ?)', s.id, raw, hash, audit.actorOf(who), at);
+    const noteId = Number(r.lastInsertRowid);
+    audit.append('note.added', { who, signing_id: s.id, data: { note_id: noteId, note_hash: hash } });
+    return { note: { id: noteId, text: raw, hash, at, by: actorName(audit.actorOf(who)) } };
+  });
+}
+
+function notesOf(signingId) {
+  return all('SELECT id, body, body_hash, author, at FROM signing_notes WHERE signing_id = ? ORDER BY id DESC LIMIT 200', signingId)
+    .map((n) => ({ id: n.id, text: n.body, hash: n.body_hash, at: n.at, by: actorName(n.author) }));
 }
 
 function getSigning(id) {
   let s = findSigning(id);
   if (LIVE.includes(s.status) && s.expires_at <= iso()) { expire(s); s = findSigning(id); }
-  const events = audit.list({ signing_id: s.id, limit: 500 }).events.map((e) => ({ seq: e.seq, type: e.type, at: e.at, actor: e.actor, data: e.data }));
+  const events = audit.list({ signing_id: s.id, limit: 500 }).events.map((e) => ({ seq: e.seq, type: e.type, at: e.at, actor: e.actor, by: actorName(e.actor), data: e.data }));
   const marks = all('SELECT clause_id, mark, at FROM signing_marks WHERE signing_id = ? ORDER BY at, clause_id', s.id);
-  const rec = s.record_id ? get('SELECT id, verify_code, hash, sealed_at FROM records WHERE id = ?', s.record_id) : null;
-  return { signing: signingOut(s), marks, events, record: rec };
+  const r = s.record_id ? get('SELECT id, verify_code, hash, sealed_at, body FROM records WHERE id = ?', s.record_id) : null;
+  const rec = r ? { id: r.id, verify_code: r.verify_code, hash: r.hash, sealed_at: r.sealed_at, signature_method: JSON.parse(r.body).signature?.method || null } : null;
+  const t = get('SELECT name FROM templates WHERE id = ?', s.template_id);
+  const out = signingOut(s);
+  out.template.name = t ? t.name : s.template_slug;
+  return { signing: { ...out, voided_by: s.voided_by ? actorName(s.voided_by) : null }, marks, events, notes: notesOf(s.id), record: rec };
 }
 
 function voidSigning(id, body, who) {
@@ -522,6 +640,7 @@ function complete(token, body, client) {
 }
 
 module.exports = {
-  LIMITS, CHANNELS, SENT_VIA, DEFAULT_LINK_HOURS, tokenHash, createSigning, sendSigning, listSignings, getSigning,
+  LIMITS, CHANNELS, SENT_VIA, DEFAULT_LINK_HOURS, NOTE_MAX, tokenHash, createSigning, sendSigning, listSignings, listQuery, getSigning,
+  dashboard, addNote,
   voidSigning, getRecord, expireDue, openForCustomer, customerEvent, complete, countRequest, live,
 };
