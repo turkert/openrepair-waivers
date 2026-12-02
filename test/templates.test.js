@@ -114,8 +114,8 @@ test('every template response carries the not legal advice notice', async () => 
 
 test('save rule: block ids are unique', () => refused([...good(), { type: 'clause', id: 'ok', text: 'Again', ack: 'checkbox' }], /used twice/));
 test('save rule: exactly one signature block', () => {
-  refused(good().filter((b) => b.type !== 'signature'), /exactly one signature/);
-  refused([...good(), { type: 'signature', id: 'sig2', label: 'Second' }], /exactly one signature/);
+  refused(good().filter((b) => b.type !== 'signature'), /^Add a Signature block before you publish\.$/);
+  refused([...good(), { type: 'signature', id: 'sig2', label: 'Second' }], /^Use only one Signature block\. This template has 2\.$/);
 });
 test('save rule: no block type outside the five', () => refused([...good(), { type: 'html', text: '<b>x</b>' }], /type must be one of/));
 test('save rule: text length limits', () => {
@@ -124,10 +124,12 @@ test('save rule: text length limits', () => {
   refused(Array.from({ length: T.LIMITS.blocks }, () => ({ type: 'paragraph', text: 'x' })).concat(good()), /at most/);
 });
 test('save rule: no parts4cells.com URL anywhere in the body, even with its tag', () => {
-  refused([{ type: 'paragraph', text: `Parts from ${SUPPLIER_URL}` }, ...good()], /parts supplier/);
-  refused([{ type: 'paragraph', text: 'Ask about Parts4Cells parts' }, ...good()], /parts supplier/);
+  // The editor wording from the plan: the link case says what to do.
+  refused([{ type: 'paragraph', text: `Parts from ${SUPPLIER_URL}` }, ...good()], /^This document contains a parts4cells\.com link \(Block 1 text\)\. Supplier links are kept out of documents customers sign\. Remove the link and publish again\.$/);
+  refused([{ type: 'paragraph', text: 'Order at parts4cells . com' }, ...good()], /parts4cells\.com link/);
+  refused([{ type: 'paragraph', text: 'Ask about Parts4Cells parts' }, ...good()], /names a parts supplier\. Supplier names and links are kept out of documents customers sign/);
   const g = good(); g[1].label = 'See parts4cells dot com';
-  refused(g, /parts supplier/);
+  refused(g, /names a parts supplier/);
 });
 test('save rule: plain text only, no links, no HTML', () => {
   refused([{ type: 'paragraph', text: 'See https://example.com/terms' }, ...good()], /web address/);
@@ -135,8 +137,8 @@ test('save rule: plain text only, no links, no HTML', () => {
   refused([{ type: 'paragraph', text: 'Hello <script>alert(1)</script>' }, ...good()], /HTML/);
 });
 test('save rule: unknown or unclosed placeholders fail', () => {
-  refused([{ type: 'paragraph', text: 'Dear {{customer.address}}' }, ...good()], /unknown placeholder/);
-  refused([{ type: 'paragraph', text: 'Fee {{field.missing}}' }, ...good()], /unknown placeholder/);
+  refused([{ type: 'paragraph', text: 'Dear {{customer.address}}' }, ...good()], /^Block 1: \{\{customer\.address\}\} is not a known field\. Check the spelling or pick a field from the list\.$/);
+  refused([{ type: 'paragraph', text: 'Fee {{field.missing}}' }, ...good()], /\{\{field\.missing\}\} is not a known field/);
   refused([{ type: 'paragraph', text: 'Dear {{customer.name' }, ...good()], /not closed/);
 });
 test('save rule: blocks are strict about their properties', () => {

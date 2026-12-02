@@ -49,7 +49,10 @@ function cleanText(value, what, max, { required = true } = {}) {
   if (t.length > max) throw new AppError(`${what} is longer than ${max} characters`);
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(t)) throw new AppError(`${what} holds a control character`);
-  if (SUPPLIER_RE.test(t)) throw new AppError(`${what} names a parts supplier. Supplier links and names never go into a document a customer signs`);
+  // Wording from the template editor plan (2026-11-21). Both cases are refused; the link case names
+  // the address so staff can find it.
+  if (/parts4cells\s*\.\s*com/i.test(t)) throw new AppError(`This document contains a parts4cells.com link (${what}). Supplier links are kept out of documents customers sign. Remove the link and publish again.`);
+  if (SUPPLIER_RE.test(t)) throw new AppError(`${what} names a parts supplier. Supplier names and links are kept out of documents customers sign.`);
   if (URL_RE.test(t)) throw new AppError(`${what} holds a web address. Template text is plain text with no links`);
   if (TAG_RE.test(t)) throw new AppError(`${what} holds HTML. Template text is plain text`);
   return t || null;
@@ -137,7 +140,8 @@ function normalizeBlocks(blocks) {
   });
 
   const signatures = out.filter((b) => b.type === 'signature').length;
-  if (signatures !== 1) throw new AppError('A template needs exactly one signature block');
+  if (signatures === 0) throw new AppError('Add a Signature block before you publish.');
+  if (signatures > 1) throw new AppError(`Use only one Signature block. This template has ${signatures}.`);
 
   // Placeholders: the fixed list, or {{field.<id>}} for a field in this template.
   const fields = new Set(out.filter((b) => b.type === 'field').map((b) => b.id));
@@ -150,7 +154,7 @@ function normalizeBlocks(blocks) {
         const name = m[1];
         if (PLACEHOLDERS.includes(name)) continue;
         if (name.startsWith('field.') && fields.has(name.slice(6))) continue;
-        throw new AppError(`Block ${i + 1}: unknown placeholder {{${name}}}`);
+        throw new AppError(`Block ${i + 1}: {{${name}}} is not a known field. Check the spelling or pick a field from the list.`);
       }
     }
   }
@@ -217,16 +221,19 @@ function templateOut(t) {
 }
 
 function listTemplates({ archived } = {}) {
-  const rows = all(`SELECT t.*, v.hash AS active_hash, v.published_at AS active_published_at FROM templates t LEFT JOIN template_versions v ON v.template_id = t.id AND v.version = t.active_version
+  const rows = all(`SELECT t.*, v.hash AS active_hash, v.published_at AS active_published_at, d.saved_at AS draft_saved_at FROM templates t
+    LEFT JOIN template_versions v ON v.template_id = t.id AND v.version = t.active_version
+    LEFT JOIN template_drafts d ON d.template_id = t.id
     ${archived ? '' : 'WHERE t.archived = 0'} ORDER BY t.id`);
-  return { notice: NOTICE, templates: rows.map((t) => ({ ...templateOut(t), active_hash: t.active_hash, published_at: t.active_published_at })) };
+  return { notice: NOTICE, templates: rows.map((t) => ({ ...templateOut(t), active_hash: t.active_hash, published_at: t.active_published_at, draft_saved_at: t.draft_saved_at || null })) };
 }
 
 function getTemplate(ref) {
   const t = findTemplate(ref);
   const versions = all('SELECT version, hash, language, published_at, published_by FROM template_versions WHERE template_id = ? ORDER BY version DESC', t.id);
   const active = get('SELECT * FROM template_versions WHERE template_id = ? AND version = ?', t.id, t.active_version);
-  return { notice: NOTICE, template: templateOut(t), active: active ? versionOut(active) : null, versions };
+  const draft = get('SELECT saved_by, saved_at FROM template_drafts WHERE template_id = ?', t.id);
+  return { notice: NOTICE, template: templateOut(t), active: active ? versionOut(active) : null, versions, draft: draft || null };
 }
 
 function getVersion(ref, version) {
@@ -251,8 +258,70 @@ function publishVersion(ref, body, user) {
   return tx(() => {
     const t = findTemplate(ref);
     const v = insertVersion(t, body, user);
+    // The draft has become this version, so it goes. A publish without a draft leaves nothing behind.
+    run('DELETE FROM template_drafts WHERE template_id = ?', t.id);
     return { ...getTemplate(t.id), published: v };
   });
+}
+
+// ---- drafts (MVP item 8)
+//
+// The editor saves work in progress here. A draft may be unfinished (no signature block yet, an
+// empty clause), so it is only checked for shape and size; every save rule runs when it is
+// published. It is still plain data: the staff app shows it only as text, and it never reaches a
+// customer, the sign page, a record or an export of signed documents.
+const DRAFT_MAX_BYTES = 256 * 1024;
+
+function cleanDraft(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AppError('A draft must be an object');
+  for (const k of Object.keys(body)) if (!['blocks', 'language', 'editor_note'].includes(k)) throw new AppError(`A draft has no property "${k}"`);
+  const { blocks } = body;
+  if (!Array.isArray(blocks)) throw new AppError('blocks must be a list');
+  if (blocks.length > LIMITS.blocks) throw new AppError(`A template can hold at most ${LIMITS.blocks} blocks`);
+  for (const [i, b] of blocks.entries()) {
+    if (!b || typeof b !== 'object' || Array.isArray(b)) throw new AppError(`Block ${i + 1} is not an object`);
+    if (!BLOCK_TYPES.includes(b.type)) throw new AppError(`Block ${i + 1}: type must be one of ${BLOCK_TYPES.join(', ')}`);
+  }
+  const text = JSON.stringify(blocks);
+  if (text.length > DRAFT_MAX_BYTES) throw new AppError('This draft is too large to save');
+  let note = null;
+  if (body.editor_note !== undefined && body.editor_note !== null && body.editor_note !== '') {
+    if (typeof body.editor_note !== 'string') throw new AppError('editor_note must be text');
+    if (body.editor_note.length > LIMITS.editor_note) throw new AppError(`editor_note is longer than ${LIMITS.editor_note} characters`);
+    note = body.editor_note;
+  }
+  const language = body.language === undefined || body.language === null || body.language === '' ? null : cleanLanguage(body.language);
+  return { text, language, note };
+}
+
+function getDraft(ref) {
+  const t = findTemplate(ref);
+  const d = get('SELECT * FROM template_drafts WHERE template_id = ?', t.id);
+  return { notice: NOTICE, template: templateOut(t), draft: d ? { blocks: JSON.parse(d.body), language: d.language, editor_note: d.editor_note, saved_by: d.saved_by, saved_at: d.saved_at } : null };
+}
+
+function saveDraft(ref, body, user) {
+  const t = findTemplate(ref);
+  if (t.archived) throw new AppError('This template is archived. Bring it back before you edit it', 409);
+  const { text, language, note } = cleanDraft(body);
+  run(`INSERT INTO template_drafts (template_id, body, language, editor_note, saved_by, saved_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(template_id) DO UPDATE SET body = excluded.body, language = excluded.language, editor_note = excluded.editor_note, saved_by = excluded.saved_by, saved_at = excluded.saved_at`,
+  t.id, text, language, note, (user && user.name) || audit.actorOf(user), iso());
+  return getDraft(t.id);
+}
+
+function discardDraft(ref) {
+  const t = findTemplate(ref);
+  const r = run('DELETE FROM template_drafts WHERE template_id = ?', t.id);
+  return { ok: true, discarded: Number(r.changes || 0) > 0 };
+}
+
+// Runs every save rule without saving, so the editor can show a problem before Publish.
+function checkBlocks(body) {
+  if (!body || typeof body !== 'object') throw new AppError('Send { "blocks": [...] }');
+  const blocks = normalizeBlocks(body.blocks);
+  cleanText(body.editor_note, 'editor_note', LIMITS.editor_note, { required: false });
+  return { ok: true, notice: NOTICE, blocks };
 }
 
 // Rename or archive. Wording changes go through publishVersion; nothing here touches a version.
@@ -287,5 +356,5 @@ function starterHash(slug) {
 
 module.exports = {
   NOTICE, PLACEHOLDERS, LIMITS, normalizeBlocks, versionDocument, listTemplates, getTemplate, getVersion,
-  createTemplate, publishVersion, updateTemplate, seed, starterHash,
+  createTemplate, publishVersion, updateTemplate, seed, starterHash, getDraft, saveDraft, discardDraft, checkBlocks,
 };

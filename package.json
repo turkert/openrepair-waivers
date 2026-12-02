@@ -1,6 +1,6 @@
 {
   "name": "openrepair-waivers",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "Free, open source intake waivers and e-signatures for independent phone repair shops. One click deploy to your own Cloudflare account.",
   "main": "server.js",
   "scripts": {

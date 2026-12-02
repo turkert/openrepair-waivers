@@ -5,6 +5,14 @@ All notable changes to this project are listed here. Dates are in UTC.
 ## Unreleased
 
 ### Added
+- Template editor: add Heading, Paragraph, Numbered point, Shop field and Signature blocks, move and remove them, insert placeholders from a list, a note for staff, Preview as customer, Save draft and Publish new version with a confirm step. Works on a phone.
+- Template drafts: one staff only draft per template, saved in the shop's own database, never hashed, signed or shown to a customer. Publishing removes it. New routes: GET, PUT and DELETE /api/templates/:id/draft, and POST /api/templates/check to run the save rules without saving.
+- Templates screen: archived templates listed, a draft saved status, and New template, Edit and Archive or Bring back for managers and admins.
+- The parts link beside the parts quality acknowledgement template in the editor, in the side column, outside the document text.
+
+### Changed
+- Save errors use the editor wording: "Add a Signature block before you publish.", "{{name}} is not a known field. Check the spelling or pick a field from the list." and the supplier link message.
+- Staff app layout no longer scrolls sideways at 320 pixels wide on the templates screens; hidden form parts stay hidden.
 - Staff app: setup and sign in screens, a menu by role, and a footer with the version. Built with plain JavaScript, no inline script, and every value set as text.
 - Dashboard: signed today, waiting to be signed and links expired this week, the ten newest waiting signings, and the parts supplier panel with a part search and a catalog link.
 - New signing screen: pick the document, enter the customer and device, fill the staff fields the template asks for, then copy the link or open it on this tablet.

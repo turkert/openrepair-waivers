@@ -69,6 +69,11 @@ add('GET', '/templates/:id/versions/:version', 'tech', (c) => T.getVersion(c.par
 add('POST', '/templates', 'manager', (c) => T.createTemplate(c.body, c.who));
 add('PUT', '/templates/:id', 'manager', (c) => T.updateTemplate(c.params.id, c.body));
 add('POST', '/templates/:id/versions', 'manager', (c) => T.publishVersion(c.params.id, c.body, c.who));
+// Template editor (MVP item 8): one staff only draft per template, and a dry run of the save rules.
+add('POST', '/templates/check', 'manager', (c) => T.checkBlocks(c.body));
+add('GET', '/templates/:id/draft', 'manager', (c) => T.getDraft(c.params.id));
+add('PUT', '/templates/:id/draft', 'manager', (c) => T.saveDraft(c.params.id, c.body, c.who));
+add('DELETE', '/templates/:id/draft', 'manager', (c) => T.discardDraft(c.params.id));
 
 // ---- audit trail (MVP item 5). Reading it is for managers; blanking client details is for admins.
 add('GET', '/events', 'manager', (c) => audit.list(c.query));

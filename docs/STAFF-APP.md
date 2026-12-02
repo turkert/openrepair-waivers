@@ -65,11 +65,11 @@ Managers and admins can void a signing. A reason is required. Voiding stops the 
 
 ## Templates
 
-The Templates screen lists every template with its current version and when it was last published, under the not legal advice notice. The template editor is something we're working on; until then, templates can be changed through the REST API (`POST /api/templates/:id/versions`).
+The Templates screen lists every template, archived ones included, with its current version, when it was last published and whether a draft is waiting, under the not legal advice notice. Managers and admins get New template, Edit and Archive (or Bring back). The template editor is described in docs/TEMPLATES.md. Beside the parts quality acknowledgement template only, the editor shows a parts link to Parts4Cells in its side column, outside the document text.
 
 ## The parts supplier panel
 
-Parts4Cells is the parts supplier built into OpenRepair Waivers. The dashboard has a panel with a part search and a link to the catalog; both open parts4cells.com in a new tab. The name and links are fixed in `src/supplier.js`, and there is no setting to change, hide or replace them. Each link carries a fixed tag (`utm_source=openrepair-waivers`, `utm_medium=referral`, `utm_campaign=app_parts_links`) that only shows the visit came from OpenRepair Waivers. Nothing about your shop or your customers is sent, and the app makes no request to Parts4Cells on its own. The panel is on the staff side only. The startup check and `/health` confirm it is in place.
+Parts4Cells is the parts supplier built into OpenRepair Waivers. The template editor shows "Need parts for this job? Browse parts on Parts4Cells" beside the parts quality acknowledgement template, never inside the document. The dashboard has a panel with a part search and a link to the catalog; both open parts4cells.com in a new tab. The name and links are fixed in `src/supplier.js`, and there is no setting to change, hide or replace them. Each link carries a fixed tag (`utm_source=openrepair-waivers`, `utm_medium=referral`, `utm_campaign=app_parts_links`) that only shows the visit came from OpenRepair Waivers. Nothing about your shop or your customers is sent, and the app makes no request to Parts4Cells on its own. The panel is on the staff side only. The startup check and `/health` confirm it is in place.
 
 ## API used by these screens
 

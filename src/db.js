@@ -122,6 +122,14 @@ const MIGRATIONS = [
   CREATE TRIGGER signing_notes_no_delete BEFORE DELETE ON signing_notes
     BEGIN SELECT RAISE(ABORT, 'staff notes cannot be changed'); END;
   `,
+  // 7: template drafts (MVP item 8). One working copy per template, saved from the template editor.
+  // A draft is staff only: it is never shown to a customer, never hashed and never signed. Publishing
+  // turns it into the next immutable version and removes it in the same transaction.
+  `
+  CREATE TABLE template_drafts (
+    template_id INTEGER PRIMARY KEY REFERENCES templates(id), body TEXT NOT NULL,
+    language TEXT, editor_note TEXT, saved_by TEXT NOT NULL, saved_at TEXT NOT NULL);
+  `,
 ];
 
 function migrate() {

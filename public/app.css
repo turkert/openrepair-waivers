@@ -12,16 +12,17 @@ h2 { font-size: 1.15rem; margin: 20px 0 8px; }
 .top nav a { text-decoration: none; padding: 4px 2px; }
 .top nav a[aria-current="page"] { font-weight: 600; text-decoration: underline; }
 .who { margin-left: auto; }
-main { max-width: 64rem; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+main { max-width: 64rem; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 #view:focus { outline: none; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .stack { display: grid; gap: 12px; max-width: 32rem; }
-.field { display: grid; gap: 4px; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
 .field label { font-weight: 500; }
 input, select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
 .row input { flex: 1 1 14rem; width: auto; }
-input[type="radio"] { width: auto; }
+input[type="radio"], input[type="checkbox"] { width: auto; }
+[hidden] { display: none !important; }
 fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
 .choice { display: block; padding: 4px 0; }
 button, .button { display: inline-block; padding: 8px 14px; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent); color: var(--accent-fg); font: inherit; cursor: pointer; text-decoration: none; }
@@ -62,3 +63,25 @@ dialog::backdrop { background: rgb(0 0 0 / 0.4); }
 footer { max-width: 64rem; margin: 0 auto; padding: 16px; }
 footer p { margin: 0 0 4px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.editor { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .editor { grid-template-columns: minmax(0, 1fr) 16rem; } .editor-side { position: sticky; top: 16px; align-self: start; } }
+.editor-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.editor-side { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.editor-side h2 { margin-top: 0; }
+.blocks { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.block { border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.block-head { justify-content: space-between; }
+.tools { gap: 4px; }
+.small-btn { padding: 4px 10px; font-size: 14px; }
+.add-menu button { flex: 1 1 auto; }
+.insert { width: auto; max-width: 100%; font-size: 14px; padding: 4px 8px; }
+.hint { margin: 0; font-size: 14px; color: var(--warn); }
+.side-note { border-left: 4px solid var(--accent); padding: 8px 12px; background: var(--bg); }
+.side-note p { margin: 0; }
+.preview { border: 1px dashed var(--line); border-radius: 8px; padding: 12px; display: grid; gap: 8px; }
+.preview .pre, .pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.preview-point { display: flex; gap: 8px; align-items: flex-start; }
+.preview-point input[type="checkbox"] { width: auto; margin-top: 6px; }
+.preview-point .initials { width: 6rem; flex: none; }
+.preview-sign .pad { height: 6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); margin-bottom: 8px; }
+.label { font-weight: 500; }

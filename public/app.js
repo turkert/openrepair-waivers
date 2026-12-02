@@ -1,5 +1,6 @@
-// OpenRepair Waivers staff app (MVP item 7): setup, sign in, dashboard, new signing, the signings
-// archive with search and filters, the record view with notes and void, and the templates list.
+// OpenRepair Waivers staff app (MVP items 7 and 8): setup, sign in, dashboard, new signing, the
+// signings archive with search and filters, the record view with notes and void, the templates list
+// and the template editor.
 // Plain JavaScript with no build step. Every value from the server is shown with textContent, never
 // as HTML, and the page runs no inline script (see the Content-Security-Policy in src/app.js).
 (function () {
@@ -172,10 +173,16 @@
       else a.removeAttribute('aria-current');
     }
     panel.hidden = name !== 'dashboard';
+    // Leaving the editor with changes keeps them as the draft.
+    if (editor.dirty && editor.save && !(name === 'templates' && parts[1] === editor.slug)) {
+      const save = editor.save; editor.dirty = false; editor.save = null;
+      save().catch(() => { /* kept as last saved */ });
+    }
     if (name === 'dashboard') return showDashboard();
     if (name === 'new') return showNewSigning();
     if (name === 'signings' && parts[1]) return showSigning(parts[1]);
     if (name === 'signings') return showSignings(query);
+    if (name === 'templates' && parts[1]) return showEditor(parts[1]);
     if (name === 'templates') return showTemplates();
     if (name === 'kiosk') return showLater('Kiosk', 'Use this on a shop tablet. The tablet shows only the signing screens and keeps working without internet. Kiosk mode is something we\'re working on.');
     if (name === 'settings' && can('admin')) return showLater('Settings', 'Shop details, staff, email, webhooks, API keys, the OpenRepairPOS link, export and health will live here. We\'re working on it. There is no parts supplier tab: Parts4Cells is built in.');
@@ -227,16 +234,321 @@
     return state.templates;
   }
 
+  const LEGAL_NOTICE = 'These templates are a starting point, not legal advice. We do not claim they are valid in any place. Have them checked by a qualified person where your shop operates.';
+
   async function showTemplates() {
     let t;
-    try { t = await loadTemplates(); } catch (e) { return screen('Templates', h('p', { class: 'error', text: e.message })); }
+    try { t = await api('GET', '/templates?archived=1'); } catch (e) { return screen('Templates', h('p', { class: 'error', text: e.message })); }
+    const err = errorBox();
+    const edit = can('manager');
     const rows = (t.templates || []).map((x) => h('tr', null,
-      h('td', { text: x.name }), h('td', { text: x.active_version ? `Version ${x.active_version}` : 'Not published' }),
-      h('td', { text: x.published_at ? dayText(x.published_at) : '' }), h('td', { text: x.archived ? 'Archived' : 'In use' })));
+      h('td', null, h('a', { href: `#/templates/${encodeURIComponent(x.slug)}`, text: x.name })),
+      h('td', { text: x.active_version ? `Version ${x.active_version}` : 'Not published' }),
+      h('td', { text: x.published_at ? dayText(x.published_at) : '' }),
+      h('td', { text: (x.archived ? 'Archived' : 'In use') + (x.draft_saved_at ? ', draft saved' : '') }),
+      edit ? h('td', null, h('div', { class: 'row' },
+        h('a', { class: 'button secondary', href: `#/templates/${encodeURIComponent(x.slug)}`, text: 'Edit' }),
+        h('button', { type: 'button', class: 'secondary', text: x.archived ? 'Bring back' : 'Archive', on: { click: async () => {
+          err.textContent = '';
+          try { await api('PUT', `/templates/${encodeURIComponent(x.slug)}`, { archived: !x.archived }); state.templates = null; showTemplates(); } catch (e) { showError(err, e); }
+        } } }))) : null));
     screen('Templates',
-      h('p', { class: 'notice', text: 'These templates are a starting point, not legal advice. We do not claim they are valid in any place. Have them checked by a qualified person where your shop operates.' }),
-      h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, ['Name', 'Current version', 'Last published', 'Status'].map((c) => h('th', { scope: 'col', text: c })))), h('tbody', null, rows))),
-      h('p', { class: 'muted', text: 'The template editor is something we\'re working on. Until then, templates can be changed through the REST API.' }));
+      h('p', { class: 'notice', text: LEGAL_NOTICE }),
+      edit ? h('p', null, h('a', { class: 'button', href: '#/templates/new', text: 'New template' })) : null,
+      err,
+      h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, ['Name', 'Current version', 'Last published', 'Status', edit ? 'Actions' : null].filter(Boolean).map((c) => h('th', { scope: 'col', text: c })))), h('tbody', null, rows))),
+      edit ? null : h('p', { class: 'muted', text: 'Managers and admins can edit templates. Open a template to see what customers will read.' }));
+  }
+
+  // ---------- template editor (MVP item 8)
+  //
+  // The editor works on a plain copy of the blocks. Save draft keeps it in the shop's database as a
+  // staff only draft; Publish new version runs every save rule on the server and makes the next
+  // immutable version. Nothing here is ever written as HTML.
+
+  // Same list as PLACEHOLDERS in src/templates.js; test/template-editor.test.js keeps them equal.
+  const PLACEHOLDERS = [
+    ['shop.name', 'Shop name'], ['customer.name', 'Customer name'], ['device.make', 'Device make'], ['device.model', 'Device model'],
+    ['device.serial', 'Serial or IMEI'], ['ticket.number', 'Ticket number'], ['date', 'Date'],
+  ];
+  const BLOCK_MENU = [
+    ['heading', 'Heading'], ['paragraph', 'Paragraph'], ['clause', 'Numbered point'], ['field', 'Shop field'], ['signature', 'Signature'],
+  ];
+  const BLOCK_NAME = Object.fromEntries(BLOCK_MENU);
+  const editor = { dirty: false, slug: null, save: null };
+
+  window.addEventListener('beforeunload', (e) => { if (editor.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  function newId(blocks, prefix) {
+    const used = new Set(blocks.map((b) => b.id).filter(Boolean));
+    let i = 1;
+    while (used.has(`${prefix}_${i}`)) i++;
+    return `${prefix}_${i}`;
+  }
+
+  function newBlock(type, blocks) {
+    if (type === 'heading') return { type, text: '' };
+    if (type === 'paragraph') return { type, text: '' };
+    if (type === 'clause') return { type, id: newId(blocks, 'point'), text: '', ack: 'checkbox', required: true };
+    if (type === 'field') return { type, id: newId(blocks, 'field'), label: '', kind: 'text', filled_by: 'shop', required: false, value: null, options: [] };
+    return { type: 'signature', id: newId(blocks, 'signature'), label: 'Customer signature', typed_name_required: true };
+  }
+
+  // Text with every {{placeholder}} shown as a readable stand in. The shop name is filled in.
+  function previewText(text, blocks) {
+    const fields = Object.fromEntries(blocks.filter((b) => b.type === 'field').map((b) => [b.id, b]));
+    return String(text || '').replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (all, name) => {
+      if (name === 'shop.name') return (state.status && state.status.shop_name) || '[Shop name]';
+      const fixed = PLACEHOLDERS.find(([k]) => k === name);
+      if (fixed) return `[${fixed[1]}]`;
+      if (name.startsWith('field.') && fields[name.slice(6)]) {
+        const f = fields[name.slice(6)];
+        if (f.filled_by === 'shop' && f.value !== null && f.value !== undefined && f.value !== '') return String(f.value);
+        return `[${f.label || name.slice(6)}]`;
+      }
+      return all;
+    });
+  }
+
+  function previewBlocks(blocks) {
+    const out = [];
+    const points = blocks.filter((b) => b.type === 'clause').length;
+    let n = 0;
+    for (const b of blocks) {
+      if (b.type === 'heading') out.push(h('h2', { text: previewText(b.text, blocks) }));
+      else if (b.type === 'paragraph') out.push(h('p', { class: 'pre', text: previewText(b.text, blocks) }));
+      else if (b.type === 'clause') {
+        n++;
+        const mark = b.ack === 'initials' ? h('input', { disabled: true, class: 'initials', 'aria-label': 'Initials', placeholder: 'Initials' })
+          : b.ack === 'checkbox' ? h('input', { type: 'checkbox', disabled: true, 'aria-label': 'I agree' }) : null;
+        out.push(h('div', { class: 'preview-point' }, mark, h('p', { class: 'pre' }, h('strong', { text: `Point ${n} of ${points}${b.required ? '' : ' (optional)'}. ` }), previewText(b.text, blocks))));
+      } else if (b.type === 'field') {
+        const label = previewText(b.label, blocks) + (b.required ? '' : ' (optional)');
+        let shown;
+        if (b.filled_by === 'shop') shown = h('p', { text: b.value === null || b.value === undefined || b.value === '' ? '[Not filled in yet]' : String(b.value) });
+        else if (b.filled_by === 'staff') shown = h('p', { class: 'muted', text: '[Filled in by staff for each signing]' });
+        else if (b.kind === 'choice') shown = h('select', { disabled: true }, (b.options || []).map((o) => h('option', { text: o })));
+        else shown = h('input', { disabled: true, type: b.kind === 'number' ? 'number' : b.kind === 'date' ? 'date' : 'text' });
+        out.push(h('div', { class: 'field' }, h('span', { class: 'label', text: label }), shown));
+      } else if (b.type === 'signature') {
+        out.push(h('div', { class: 'preview-sign' }, h('p', { text: previewText(b.label, blocks) }), h('div', { class: 'pad', 'aria-label': 'Signature area' }),
+          b.typed_name_required ? h('input', { disabled: true, placeholder: 'Type your full name' }) : null));
+      }
+    }
+    return out;
+  }
+
+  // The fields a text box can insert: the fixed list, then this template's own fields.
+  function placeholderPicker(blocks, target, onChange) {
+    const sel = h('select', { class: 'insert', 'aria-label': 'Insert a field' }, h('option', { value: '', text: 'Insert a field' }),
+      PLACEHOLDERS.map(([k, label]) => h('option', { value: `{{${k}}}`, text: label })),
+      blocks.filter((b) => b.type === 'field' && b.id).map((b) => h('option', { value: `{{field.${b.id}}}`, text: `Field: ${b.label || b.id}` })));
+    sel.addEventListener('change', () => {
+      if (!sel.value) return;
+      const at = target.selectionStart ?? target.value.length;
+      target.value = target.value.slice(0, at) + sel.value + target.value.slice(target.selectionEnd ?? at);
+      target.focus();
+      const pos = at + sel.value.length;
+      target.setSelectionRange(pos, pos);
+      sel.value = '';
+      onChange(target.value);
+    });
+    return sel;
+  }
+
+  async function showEditor(ref) {
+    if (editor.dirty && editor.save) { try { await editor.save(); } catch { /* the draft stays as last saved */ } }
+    editor.dirty = false; editor.save = null;
+    const isNew = ref === 'new';
+    let t = null; let draft = null;
+    if (!isNew) {
+      try {
+        t = await api('GET', `/templates/${encodeURIComponent(ref)}`);
+        if (can('manager')) draft = (await api('GET', `/templates/${encodeURIComponent(ref)}/draft`)).draft;
+      } catch (e) { return screen('Template', h('p', { class: 'error', text: e.message })); }
+    }
+    if (!can('manager')) {
+      return screen(t.template.name, h('p', { class: 'notice', text: LEGAL_NOTICE }),
+        h('p', { class: 'muted', text: `Version ${t.template.active_version}. This is what customers read. Managers and admins can edit it.` }),
+        h('div', { class: 'preview' }, previewBlocks((t.active && t.active.blocks) || [])),
+        h('p', null, h('a', { href: '#/templates', text: 'Back to templates' })));
+    }
+
+    const ed = {
+      blocks: JSON.parse(JSON.stringify(draft ? draft.blocks : isNew ? [newBlock('heading', []), newBlock('paragraph', []), newBlock('signature', [])] : t.active.blocks)),
+      note: draft ? draft.editor_note || '' : (t && t.active && t.active.editor_note) || '',
+    };
+    editor.slug = isNew ? null : t.template.slug;
+    const err = errorBox();
+    const status = h('p', { class: 'muted small', role: 'status' });
+    const list = h('ol', { class: 'blocks' });
+    const nameInput = isNew ? h('input', { maxlength: 100, required: true, autocomplete: 'off' }) : null;
+    const noteInput = h('textarea', { rows: 3, maxlength: 2000 });
+    noteInput.value = ed.note;
+    const preview = h('section', { class: 'preview', hidden: true, 'aria-label': 'Preview as customer' });
+    const touch = () => { editor.dirty = true; status.textContent = 'Changes not saved yet.'; };
+    noteInput.addEventListener('input', () => { ed.note = noteInput.value; touch(); });
+
+    function input(tag, attrs, value, set) {
+      const el = h(tag, attrs);
+      el.value = value === null || value === undefined ? '' : String(value);
+      el.addEventListener('input', () => { set(el.value); touch(); });
+      return el;
+    }
+    function checkbox(label, value, set) {
+      const box = h('input', { type: 'checkbox', checked: !!value });
+      box.addEventListener('change', () => { set(box.checked); touch(); });
+      return h('label', { class: 'choice' }, box, ' ', label);
+    }
+    function select(label, options, value, set, after) {
+      const el = h('select', null, options.map(([v, l]) => h('option', { value: v, text: l, selected: v === value })));
+      el.addEventListener('change', () => { set(el.value); touch(); if (after) after(); });
+      return field(label, el);
+    }
+
+    function blockCard(b, i) {
+      const total = ed.blocks.length;
+      const move = (to) => { const [x] = ed.blocks.splice(i, 1); ed.blocks.splice(to, 0, x); touch(); draw(); list.children[to]?.querySelector('button')?.focus(); };
+      const tools = h('div', { class: 'row tools' },
+        h('button', { type: 'button', class: 'secondary small-btn', disabled: i === 0, 'aria-label': `Move block ${i + 1} up`, text: 'Up', on: { click: () => move(i - 1) } }),
+        h('button', { type: 'button', class: 'secondary small-btn', disabled: i === total - 1, 'aria-label': `Move block ${i + 1} down`, text: 'Down', on: { click: () => move(i + 1) } }),
+        h('button', { type: 'button', class: 'secondary small-btn', 'aria-label': `Remove block ${i + 1}`, text: 'Remove', on: { click: () => { ed.blocks.splice(i, 1); touch(); draw(); } } }));
+      const body = [];
+      const textBox = (multi, max) => {
+        const el = input(multi ? 'textarea' : 'input', multi ? { rows: 3, maxlength: max } : { maxlength: max }, b.text, (v) => { b.text = v; });
+        return h('div', { class: 'field' }, h('label', { text: 'Text', for: (el.id = `b${i}-text`) }), el, placeholderPicker(ed.blocks, el, (v) => { b.text = v; touch(); }));
+      };
+      const idBox = () => field('Short name, used in records and exports', input('input', { maxlength: 40, autocomplete: 'off', spellcheck: 'false' }, b.id, (v) => { b.id = v; }));
+      if (b.type === 'heading') body.push(textBox(false, 200));
+      if (b.type === 'paragraph') body.push(textBox(true, 4000));
+      if (b.type === 'clause') {
+        body.push(textBox(true, 2000),
+          select('How the customer marks it', [['checkbox', 'Tick box'], ['initials', 'Initials'], ['none', 'Nothing to mark']], b.ack || 'checkbox', (v) => { b.ack = v; }),
+          checkbox('Required before signing', b.required, (v) => { b.required = v; }), idBox());
+      }
+      if (b.type === 'field') {
+        const opts = input('textarea', { rows: 3 }, (b.options || []).join('\n'), (v) => { b.options = v.split('\n').map((x) => x.trim()).filter(Boolean); });
+        const optsBox = field('Choices, one per line', opts);
+        const value = input('input', { maxlength: 500 }, b.value, (v) => { b.value = b.kind === 'number' && /^-?\d+$/.test(v.trim()) ? Number(v.trim()) : v; hint.hidden = !!v; });
+        const valueBox = field('Your value', value);
+        const hint = h('p', { class: 'hint', text: 'Fill in your own prices, periods and terms. The starter text leaves them blank on purpose.', hidden: !(b.filled_by === 'shop' && (b.value === null || b.value === undefined || b.value === '')) });
+        const sync = () => {
+          optsBox.hidden = b.kind !== 'choice';
+          valueBox.hidden = b.filled_by !== 'shop';
+          hint.hidden = !(b.filled_by === 'shop' && (b.value === null || b.value === undefined || b.value === ''));
+          if (b.filled_by !== 'shop') b.value = null;
+          if (b.kind !== 'choice') b.options = [];
+        };
+        body.push(field('Label', input('input', { maxlength: 200 }, b.label, (v) => { b.label = v; })),
+          select('Filled in by', [['shop', 'The shop, once, here'], ['staff', 'Staff, for each signing'], ['customer', 'The customer, on the sign page']], b.filled_by || 'staff', (v) => { b.filled_by = v; }, sync),
+          select('Kind', [['text', 'Text'], ['number', 'Whole number'], ['date', 'Date'], ['choice', 'Choice']], b.kind || 'text', (v) => { b.kind = v; }, sync),
+          optsBox, valueBox, hint, checkbox('Required', b.required, (v) => { b.required = v; }), idBox());
+        sync();
+      }
+      if (b.type === 'signature') {
+        body.push(field('Label', input('input', { maxlength: 200 }, b.label, (v) => { b.label = v; })),
+          checkbox('Ask for the typed full name too', b.typed_name_required !== false, (v) => { b.typed_name_required = v; }), idBox());
+      }
+      return h('li', { class: 'block' }, h('div', { class: 'row block-head' }, h('strong', { text: `${i + 1}. ${BLOCK_NAME[b.type] || b.type}` }), tools), ...body);
+    }
+
+    function draw() { list.replaceChildren(...ed.blocks.map(blockCard)); }
+
+    const addMenu = h('div', { class: 'row add-menu', role: 'group', 'aria-label': 'Add a block' },
+      BLOCK_MENU.map(([type, label]) => h('button', { type: 'button', class: 'secondary', text: label, on: { click: () => {
+        ed.blocks.push(newBlock(type, ed.blocks)); touch(); draw();
+        list.lastElementChild?.querySelector('input, textarea')?.focus();
+      } } })));
+
+    // What is sent to the server: the blocks as edited, with empty optional parts left out.
+    const payload = () => ({ blocks: ed.blocks.map((b) => {
+      const c = { ...b };
+      if (c.type === 'field') { if (c.kind !== 'choice') delete c.options; if (c.value === '' || c.value === null) delete c.value; }
+      return c;
+    }), editor_note: ed.note || undefined });
+
+    async function saveDraft() {
+      await api('PUT', `/templates/${encodeURIComponent(editor.slug)}/draft`, payload());
+      editor.dirty = false;
+      state.templates = null;
+      status.textContent = `Draft saved at ${new Date().toLocaleTimeString()}. Customers still get version ${t.template.active_version} until you publish.`;
+    }
+    if (!isNew) editor.save = saveDraft;
+
+    const showPreview = async () => {
+      err.textContent = '';
+      preview.replaceChildren(h('h2', { text: 'Preview as customer' }),
+        h('p', { class: 'muted small', text: 'Fields in square brackets are filled in for each signing.' }), ...previewBlocks(ed.blocks),
+        h('button', { type: 'button', class: 'secondary', text: 'Back to editing', on: { click: () => { preview.hidden = true; list.hidden = false; addMenu.hidden = false; } } }));
+      preview.hidden = false; list.hidden = true; addMenu.hidden = true;
+      preview.querySelector('h2').setAttribute('tabindex', '-1');
+      preview.querySelector('h2').focus();
+      try { await api('POST', '/templates/check', payload()); } catch (e) { showError(err, e); }
+    };
+
+    const confirmBox = h('dialog', { 'aria-labelledby': 'publish-title' });
+    document.body.querySelectorAll('dialog.publish').forEach((d) => d.remove());
+    confirmBox.className = 'publish';
+    document.body.append(confirmBox);
+
+    async function publish() {
+      err.textContent = '';
+      if (isNew && !nameInput.value.trim()) { err.textContent = 'Give the template a name.'; nameInput.focus(); return; }
+      try { await api('POST', '/templates/check', payload()); } catch (e) { showError(err, e); return; }
+      const version = isNew ? 1 : (t.template.active_version || 0) + 1;
+      const confirmErr = errorBox();
+      const go = h('button', { type: 'button', text: 'Publish', on: { click: async () => {
+        confirmErr.textContent = '';
+        try {
+          const r = isNew
+            ? await api('POST', '/templates', { name: nameInput.value, ...payload() })
+            : await api('POST', `/templates/${encodeURIComponent(editor.slug)}/versions`, payload());
+          editor.dirty = false;
+          state.templates = null;
+          confirmBox.close();
+          const slug = r.template.slug;
+          if (location.hash === `#/templates/${slug}`) showEditor(slug); else location.hash = `#/templates/${slug}`;
+        } catch (e) { showError(confirmErr, e); }
+      } } });
+      confirmBox.replaceChildren(h('h2', { id: 'publish-title', text: `Publish version ${version}?` }),
+        h('p', { text: 'New signings will use it. Documents already signed keep the version they were signed with.' }), confirmErr,
+        h('div', { class: 'row' }, go, h('button', { type: 'button', class: 'secondary', text: 'Cancel', on: { click: () => confirmBox.close() } })));
+      if (typeof confirmBox.showModal === 'function') confirmBox.showModal(); else confirmBox.setAttribute('open', '');
+      go.focus();
+    }
+
+    const buttons = h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'secondary', text: 'Preview as customer', on: { click: showPreview } }),
+      isNew ? null : h('button', { type: 'button', class: 'secondary', text: 'Save draft', on: { click: async () => { err.textContent = ''; try { await saveDraft(); } catch (e) { showError(err, e); } } } }),
+      h('button', { type: 'button', text: 'Publish new version', on: { click: publish } }));
+
+    const discard = draft ? h('p', { class: 'small' }, h('button', { type: 'button', class: 'link', text: 'Discard the draft and go back to the published version', on: { click: async () => {
+      try { await api('DELETE', `/templates/${encodeURIComponent(editor.slug)}/draft`); editor.dirty = false; showEditor(editor.slug); } catch (e) { showError(err, e); }
+    } } })) : null;
+
+    // Staff side column, outside the document. The parts link is shown only beside the parts
+    // quality acknowledgement template; it comes from index.html, never from template text.
+    const side = h('aside', { class: 'editor-side', 'aria-label': 'Help' },
+      h('h2', { text: 'Add a block' }), addMenu,
+      h('p', { class: 'muted small', text: 'Text is plain text. Use Insert a field under a text box to add the customer name, device or one of your fields.' }));
+    if (!isNew && t.template.kind === 'parts-quality') {
+      side.append(document.getElementById('tpl-parts-link').content.cloneNode(true));
+    }
+
+    const where = isNew ? 'New template' : `${t.template.name}`;
+    screen(where,
+      h('p', { class: 'notice', text: LEGAL_NOTICE }),
+      isNew ? null : h('p', { class: 'muted', text: draft ? `Editing a draft saved by ${draft.saved_by} on ${when(draft.saved_at)}. Customers get version ${t.template.active_version} until you publish.` : `Editing a copy of version ${t.template.active_version}. Customers get version ${t.template.active_version} until you publish.` }),
+      discard,
+      h('div', { class: 'editor' },
+        h('div', { class: 'editor-main' },
+          isNew ? field('Template name', nameInput) : null,
+          list, preview,
+          field('Note for staff. Never shown to customers.', noteInput),
+          err, buttons, status),
+        side),
+      h('p', null, h('a', { href: '#/templates', text: 'Back to templates' })));
+    draw();
   }
 
   // ---------- new signing
