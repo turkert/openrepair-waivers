@@ -68,6 +68,10 @@ async function handle(request, serveAsset, ip = '') {
   } else if (/^\/s\/[^/]+$/.test(path) && ['GET', 'HEAD'].includes(request.method)) {
     // The customer sign page. The token stays in the address; the page reads it from there.
     res = await serveAsset('/sign.html');
+  } else if (path === '/kiosk' && ['GET', 'HEAD'].includes(request.method)) {
+    // The kiosk screen for a shop tablet (MVP item 9). It holds no staff session; it signs in with
+    // its own kiosk token. Like the sign page, it keeps working when the startup check fails.
+    res = await serveAsset('/kiosk.html');
   } else {
     res = await serveAsset(path === '/' ? '/index.html' : path);
   }
@@ -75,8 +79,8 @@ async function handle(request, serveAsset, ip = '') {
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
   if (path.startsWith('/api/') || path.startsWith('/mcp') || path === '/health') out.headers.set('Cache-Control', 'no-store');
-  if (path.startsWith('/s/') || path.startsWith('/api/sign/')) {
-    // A signing link is private: never cached, never indexed, never sent on as a referrer.
+  if (path.startsWith('/s/') || path.startsWith('/api/sign/') || path === '/kiosk' || path.startsWith('/api/kiosk/')) {
+    // A signing link and the kiosk screen are private: never cached, never indexed, never sent on as a referrer.
     out.headers.set('Cache-Control', 'no-store');
     out.headers.set('Referrer-Policy', 'no-referrer');
     out.headers.set('X-Robots-Tag', 'noindex, nofollow');

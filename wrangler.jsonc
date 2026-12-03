@@ -6,12 +6,12 @@
   "compatibility_flags": ["nodejs_compat"],
 
   // The web app's files. Paths below run the app first so the startup check covers the staff app,
-  // and /s/* (the customer sign page) gets its private headers from the app.
+  // and /s/* (the customer sign page) and /kiosk (the tablet screen) get their private headers from the app.
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
     "html_handling": "none",
-    "run_worker_first": ["/", "/index.html", "/api/*", "/mcp", "/mcp/*", "/health", "/s/*"]
+    "run_worker_first": ["/", "/index.html", "/api/*", "/mcp", "/mcp/*", "/health", "/s/*", "/kiosk"]
   },
 
   // The shop's database: a Durable Object with built in SQLite (free plan friendly, nothing to provision).

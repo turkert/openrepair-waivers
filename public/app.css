@@ -85,3 +85,11 @@ footer p { margin: 0 0 4px; }
 .preview-point .initials { width: 6rem; flex: none; }
 .preview-sign .pad { height: 6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); margin-bottom: 8px; }
 .label { font-weight: 500; }
+/* New signing by QR code and kiosk tablets (MVP item 9). */
+.choice-more { margin: 0 0 8px 28px; max-width: 20rem; }
+.qr-box { background: #fff; padding: 8px; border-radius: 8px; width: max-content; max-width: 100%; }
+.qr { display: block; width: 280px; max-width: 100%; height: auto; image-rendering: pixelated; }
+@media print {
+  .top, nav, .no-print, #supplier-panel, .skip { display: none !important; }
+  .qr { width: 60mm; }
+}

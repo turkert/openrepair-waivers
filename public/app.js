@@ -1,6 +1,6 @@
-// OpenRepair Waivers staff app (MVP items 7 and 8): setup, sign in, dashboard, new signing, the
-// signings archive with search and filters, the record view with notes and void, the templates list
-// and the template editor.
+// OpenRepair Waivers staff app (MVP items 7, 8 and 9): setup, sign in, dashboard, new signing (on a
+// kiosk tablet, by QR code or by link), the signings archive with search and filters, the record
+// view with notes and void, the templates list, the template editor and the kiosk screen.
 // Plain JavaScript with no build step. Every value from the server is shown with textContent, never
 // as HTML, and the page runs no inline script (see the Content-Security-Policy in src/app.js).
 (function () {
@@ -184,7 +184,7 @@
     if (name === 'signings') return showSignings(query);
     if (name === 'templates' && parts[1]) return showEditor(parts[1]);
     if (name === 'templates') return showTemplates();
-    if (name === 'kiosk') return showLater('Kiosk', 'Use this on a shop tablet. The tablet shows only the signing screens and keeps working without internet. Kiosk mode is something we\'re working on.');
+    if (name === 'kiosk') return showKiosk();
     if (name === 'settings' && can('admin')) return showLater('Settings', 'Shop details, staff, email, webhooks, API keys, the OpenRepairPOS link, export and health will live here. We\'re working on it. There is no parts supplier tab: Parts4Cells is built in.');
     return screen('Page not found', h('p', null, h('a', { href: '#/', text: 'Back to the dashboard' })));
   }
@@ -587,9 +587,16 @@
     }
     doc.addEventListener('change', loadStaffFields);
 
+    // Kiosk tablets that can take the document. Without one, "this tablet" means this device.
+    let kiosks = [];
+    try { kiosks = (await api('GET', '/kiosks')).kiosks.filter((k) => k.active); } catch { kiosks = []; }
+    const tablet = h('select', { name: 'tablet', 'aria-label': 'Which tablet' },
+      kiosks.map((k) => h('option', { value: String(k.id), text: `Kiosk: ${k.name}` })),
+      h('option', { value: '', text: 'This device' }));
     const how = h('fieldset', null, h('legend', { text: 'How will they sign' }),
       h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'how', value: 'tablet', checked: true }), ' Hand them this tablet'),
-      h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'how', value: 'qr', disabled: true }), ' Show a QR code for their phone (we\'re working on it)'),
+      kiosks.length ? h('div', { class: 'choice-more' }, tablet) : null,
+      h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'how', value: 'qr' }), ' Show a QR code for their phone'),
       h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'how', value: 'link' }), ' Send them a link before they arrive'));
 
     const form = h('form', { class: 'stack', on: { submit: async (ev) => {
@@ -597,14 +604,18 @@
       err.textContent = '';
       const fields = {};
       for (const f of staffFields) if (f.input.value !== '') fields[f.id] = f.kind === 'number' ? Number(f.input.value) : f.input.value;
+      const way = form.how.value;
+      const channel = way === 'tablet' ? 'kiosk' : way === 'qr' ? 'qr' : 'link';
       const body = {
-        template: doc.value, channel: 'link', ticket_number: inputs.ticket.value || undefined, fields,
+        template: doc.value, channel, ticket_number: inputs.ticket.value || undefined, fields,
+        kiosk: way === 'tablet' && kiosks.length && tablet.value ? Number(tablet.value) : undefined,
         customer: { name: inputs.name.value, phone: inputs.phone.value || undefined, email: inputs.email.value || undefined },
         device: { make: inputs.make.value || undefined, model: inputs.model.value || undefined, serial: inputs.serial.value || undefined },
       };
       try {
         const made = await api('POST', '/signings', body);
-        showReady(made, form.how.value);
+        if (made.kiosk) showSentToKiosk(made);
+        else showReady(made, way);
       } catch (e) { showError(err, e); }
     } } },
     field('Document', doc), field('Customer name', inputs.name), field('Phone', inputs.phone), field('Email', inputs.email),
@@ -614,24 +625,91 @@
     loadStaffFields();
   }
 
+  // The QR code is drawn here in the browser by public/qr.js. Nothing is sent to an outside service.
+  function qrImage(url) {
+    const img = h('img', { class: 'qr', alt: 'QR code for the signing link', width: 280, height: 280 });
+    img.src = 'data:image/svg+xml,' + encodeURIComponent(window.QR.toSvg(url));
+    return img;
+  }
+
   function showReady(made, how) {
     const url = made.link.url;
     const copied = h('p', { class: 'muted small', role: 'status' });
-    screen('Ready to sign',
-      h('p', { text: `Send the customer this link, or open it on this tablet. The link works once and expires on ${when(made.link.expires_at)}.` }),
-      h('p', null, h('input', { class: 'wide', readonly: true, value: url, 'aria-label': 'Signing link', on: { focus: (e) => e.target.select() } })),
-      h('div', { class: 'row' },
-        h('button', { type: 'button', text: 'Copy link', on: { click: async () => {
-          try { await navigator.clipboard.writeText(url); copied.textContent = 'Link copied.'; } catch { copied.textContent = 'Select the link above and copy it.'; }
-        } } }),
-        h('a', { class: 'button' + (how === 'tablet' ? '' : ' secondary'), href: url, text: 'Open on this tablet' })),
-      copied,
+    const expires = when(made.link.expires_at);
+    const linkBox = h('p', null, h('input', { class: 'wide', readonly: true, value: url, 'aria-label': 'Signing link', on: { focus: (e) => e.target.select() } }));
+    const copy = h('button', { type: 'button', class: how === 'qr' ? 'secondary' : null, text: 'Copy link', on: { click: async () => {
+      try { await navigator.clipboard.writeText(url); copied.textContent = 'Link copied.'; } catch { copied.textContent = 'Select the link above and copy it.'; }
+    } } });
+    const after = [
       h('p', { class: 'muted', text: 'To send links by email, add your email provider in Settings, Email. We\'re working on it.' }),
       h('p', { class: 'muted small', text: 'The link is shown only once. If it is lost, void this signing and start a new one.' }),
+      h('p', null, h('a', { href: `#/signings/${made.signing.id}`, text: 'Open this signing' }))];
+    if (how === 'qr') {
+      screen('Ready to sign',
+        h('p', { text: `Ask the customer to scan the code with their phone camera, or send them the link. The link works once and expires on ${expires}.` }),
+        h('div', { class: 'qr-box' }, qrImage(url)),
+        linkBox,
+        h('div', { class: 'row no-print' }, copy, h('button', { type: 'button', class: 'secondary', text: 'Print the code', on: { click: () => window.print() } })),
+        copied, ...after);
+      return;
+    }
+    screen('Ready to sign',
+      h('p', { text: `Send the customer this link, or open it on this tablet. The link works once and expires on ${expires}.` }),
+      linkBox,
+      h('div', { class: 'row' }, copy,
+        h('a', { class: 'button' + (how === 'tablet' ? '' : ' secondary'), href: url, text: 'Open on this tablet' })),
+      copied, ...after);
+  }
+
+  function showSentToKiosk(made) {
+    screen('Sent to the tablet',
+      h('p', { text: `The document is on its way to the kiosk ${made.kiosk.name}. It opens there within a few seconds. Hand the customer the tablet.` }),
+      h('p', { class: 'muted small', text: 'If the tablet was off or the customer walked away, open this signing and send it to a tablet again.' }),
       h('p', null, h('a', { href: `#/signings/${made.signing.id}`, text: 'Open this signing' })));
   }
 
-  // ---------- signings archive
+  // ---------- kiosk tablets
+
+  async function showKiosk() {
+    const err = errorBox();
+    let list = [];
+    try { list = (await api('GET', '/kiosks')).kiosks; } catch (e) { showError(err, e); }
+    const rows = list.map((k) => h('tr', null,
+      h('td', { text: k.name }),
+      h('td', { text: k.active ? 'Active' : `Revoked ${when(k.revoked_at)}` }),
+      h('td', { text: k.last_seen_at ? when(k.last_seen_at) : 'Not yet' }),
+      h('td', null, k.active && can('manager') ? h('button', { type: 'button', class: 'danger small-btn', text: 'Revoke', on: { click: async () => {
+        if (!window.confirm(`Revoke the kiosk ${k.name}? That tablet stops working as a kiosk at once.`)) return;
+        try { await api('DELETE', `/kiosks/${k.id}`); showKiosk(); } catch (e) { showError(err, e); }
+      } } }) : null)));
+    const table = list.length ? h('div', { class: 'scroll' }, h('table', null,
+      h('thead', null, h('tr', null, ['Tablet', 'Status', 'Last seen', 'Actions'].map((c) => h('th', { scope: 'col', text: c })))),
+      h('tbody', null, rows))) : h('p', { class: 'muted', text: 'No kiosk tablets yet.' });
+
+    const name = h('input', { name: 'name', maxlength: 60, value: 'Front counter', required: true });
+    const start = can('manager') ? h('form', { class: 'stack', on: { submit: async (ev) => {
+      ev.preventDefault();
+      err.textContent = '';
+      try {
+        const made = await api('POST', '/kiosks', { name: name.value, this_device: true });
+        try { localStorage.setItem('orw-kiosk', made.token); } catch {
+          throw new Error('This browser does not let the app keep the kiosk key. Turn off private browsing and try again.');
+        }
+        location.replace('/kiosk');
+      } catch (e) { showError(err, e); }
+    } } },
+    field('Tablet name', name),
+    h('p', { class: 'muted small', text: 'Starting kiosk mode signs you out on this tablet. To leave kiosk mode later, tap the top right corner of the welcome screen three times and sign in.' }),
+    h('p', { class: 'muted small', text: 'Tip: turn on screen pinning (Android) or Guided Access (iPad) so customers stay on the signing screens.' }),
+    h('button', { type: 'submit', text: 'Start kiosk on this tablet' })) : h('p', { class: 'muted', text: 'A manager or admin can start kiosk mode on a tablet.' });
+
+    screen('Kiosk',
+      h('p', { text: 'Use this on a shop tablet. The tablet shows only the signing screens. Staff send a document to it from New signing, and it opens there for the customer. Signing without internet on the tablet is something we\'re working on.' }),
+      start, err,
+      h('h2', { text: 'Kiosk tablets' }), table);
+  }
+
+    // ---------- signings archive
 
   async function showSignings(query) {
     const q = h('input', { type: 'search', name: 'q', value: query.get('q') || '', placeholder: 'Search by name, phone, email, serial or ticket number', maxlength: 200 });
@@ -756,9 +834,28 @@
 
     const voidBtn = can('manager') && s.status !== 'voided' ? h('button', { type: 'button', class: 'danger', text: 'Void', on: { click: () => openVoid(s.id, id) } }) : null;
 
+    // A waiting signing can be sent to a kiosk tablet, for example when the customer comes back.
+    let toKiosk = null;
+    if (['draft', 'sent', 'opened'].includes(s.status)) {
+      let kiosks = [];
+      try { kiosks = (await api('GET', '/kiosks')).kiosks.filter((k) => k.active); } catch { kiosks = []; }
+      if (kiosks.length) {
+        const pick = h('select', { 'aria-label': 'Which tablet' }, kiosks.map((k) => h('option', { value: String(k.id), text: k.name })));
+        const kErr = errorBox();
+        const kDone = h('p', { class: 'muted small', role: 'status' });
+        toKiosk = h('div', { class: 'stack' }, h('div', { class: 'row' }, pick,
+          h('button', { type: 'button', class: 'secondary', text: 'Send to the tablet', on: { click: async () => {
+            kErr.textContent = ''; kDone.textContent = '';
+            try { const r = await api('POST', `/signings/${s.id}/kiosk`, { kiosk: Number(pick.value) }); kDone.textContent = `Sent to ${r.kiosk.name}. It opens there within a few seconds.`; } catch (e) { showError(kErr, e); }
+          } } })), kErr, kDone);
+      }
+    }
+    if (s.kiosk) lines.push(`Sent to the kiosk ${s.kiosk.name || ''}.`.replace(' .', '.'));
+
     screen(`${s.customer.name}. ${s.template.name}, version ${s.template.version}.`,
       h('p', null, badge(s.status), ' ', lines.join(' ')),
       details, proof,
+      toKiosk,
       voidBtn ? h('div', { class: 'row' }, voidBtn) : null,
       h('h2', { text: 'Notes' }), noteForm, notes,
       h('h2', { text: 'What happened, in order' }), events,

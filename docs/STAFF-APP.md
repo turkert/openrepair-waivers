@@ -22,11 +22,15 @@ The menu shows Dashboard, New signing, Signings, Templates and Kiosk to every st
 
 Pick the document, enter the customer's name, phone and email, the device make, model and serial or IMEI, and the ticket number. Any field the template asks staff to fill in (for example the fault described by the customer) appears under them. Then choose how the customer will sign:
 
-- Hand them this tablet: the next screen has an Open on this tablet button.
+- Hand them this tablet: when the shop has kiosk tablets, pick one and the document opens on it within a few seconds (see docs/KIOSK.md). Pick This device, or have no kiosk yet, and the next screen has an Open on this tablet button.
+- Show a QR code for their phone: the next screen shows a QR code the customer scans with their phone camera, the same link to copy, and a Print the code button. The code is drawn in the browser by the app itself; nothing is sent to an outside service.
 - Send them a link before they arrive: copy the link and send it yourself.
-- A QR code for the customer's phone is something we're working on.
 
 The link works once and is shown only once. If it is lost, void the signing and start a new one. Sending the link by email from the app is something we're working on.
+
+## Kiosk
+
+The Kiosk screen lists the shop's kiosk tablets with their status and when each was last seen. A manager or admin starts kiosk mode on a tablet from here and can revoke a tablet that is lost or no longer used. A waiting signing can be sent to a kiosk tablet from its own screen with Send to the tablet. See docs/KIOSK.md.
 
 ## Signings: search, filters and paging
 

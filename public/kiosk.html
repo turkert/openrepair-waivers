@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Kiosk</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/kiosk.css">
+  <script src="/kiosk.js" defer></script>
+</head>
+<body class="kiosk">
+  <button type="button" id="corner" class="corner" aria-label="Staff: sign in to leave kiosk mode."></button>
+  <main id="main" class="kiosk-main" aria-live="polite">
+    <p class="muted">Starting the kiosk.</p>
+    <noscript><p>The kiosk needs JavaScript. Please ask a member of staff for a paper copy.</p></noscript>
+  </main>
+  <p id="banner" class="banner" role="status" hidden></p>
+</body>
+</html>

@@ -130,6 +130,19 @@ const MIGRATIONS = [
     template_id INTEGER PRIMARY KEY REFERENCES templates(id), body TEXT NOT NULL,
     language TEXT, editor_note TEXT, saved_by TEXT NOT NULL, saved_at TEXT NOT NULL);
   `,
+  // 8: kiosk tablets (MVP item 9). A kiosk signs in with its own token, stored only as a SHA-256,
+  // and can be revoked. kiosk_queue says which signing a kiosk should open next. It holds no link
+  // token: the kiosk gets a fresh one when it picks the signing up (see src/kiosks.js).
+  `
+  CREATE TABLE kiosks (
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL, prefix TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+    created_by TEXT NOT NULL, created_at TEXT NOT NULL, last_seen_at TEXT, revoked_at TEXT);
+  ALTER TABLE signings ADD COLUMN kiosk_id INTEGER REFERENCES kiosks(id);
+  CREATE TABLE kiosk_queue (
+    signing_id INTEGER PRIMARY KEY REFERENCES signings(id), kiosk_id INTEGER NOT NULL REFERENCES kiosks(id),
+    queued_at TEXT NOT NULL);
+  CREATE INDEX kiosk_queue_by_kiosk ON kiosk_queue (kiosk_id, queued_at);
+  `,
 ];
 
 function migrate() {

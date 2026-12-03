@@ -19,6 +19,8 @@ const DEFAULTS = Object.freeze({
   sign_ip: [120, 10 * MIN],
   sign_submit_refused_token: [5, 10 * MIN],
   kiosk_sync_token: [120, 10 * MIN],
+  kiosk_token: [300, 10 * MIN], // kiosk requests per kiosk; the idle screen asks about every 5 seconds
+  kiosk_ip: [600, 10 * MIN], // kiosk requests per IP address, any token
   api_key: [300, MIN],
 });
 

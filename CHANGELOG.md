@@ -5,6 +5,11 @@ All notable changes to this project are listed here. Dates are in UTC.
 ## Unreleased
 
 ### Added
+- Kiosk mode for a shop tablet at /kiosk: a manager starts it from the new Kiosk screen, which signs staff out of that browser. The tablet shows a welcome screen with the shop name and opens a document within a few seconds when staff send one to it. After a signing, after a declined consent, after an unusable link, or after five minutes untouched, the tablet goes back to the welcome screen, so the next customer never sees the last one. Staff leave kiosk mode by tapping the top right corner three times and signing in.
+- Kiosk keys (orwk_), shown once and stored only as a hash. Managers list and revoke kiosk tablets; a revoked tablet stops at once. New audit events kiosk.added and kiosk.revoked. New rate limits kiosk_token and kiosk_ip.
+- Send a signing to a kiosk tablet from New signing (Hand them this tablet) or later from the signing's own screen. The queue holds no link token: the tablet gets a fresh one when it picks the signing up, and any older link for that signing stops working. New routes: GET, POST /api/kiosks, DELETE /api/kiosks/:id, POST /api/signings/:id/kiosk, and for the tablet GET /api/kiosk/me, GET /api/kiosk/next and POST /api/kiosk/leave.
+- QR codes: Show a QR code for their phone on New signing, with a Print the code button. The code is drawn in the browser by public/qr.js, a QR code writer of our own with no library and no outside service. Every link the API returns now carries its QR code as SVG in qr_svg.
+- docs/KIOSK.md.
 - Template editor: add Heading, Paragraph, Numbered point, Shop field and Signature blocks, move and remove them, insert placeholders from a list, a note for staff, Preview as customer, Save draft and Publish new version with a confirm step. Works on a phone.
 - Template drafts: one staff only draft per template, saved in the shop's own database, never hashed, signed or shown to a customer. Publishing removes it. New routes: GET, PUT and DELETE /api/templates/:id/draft, and POST /api/templates/check to run the save rules without saving.
 - Templates screen: archived templates listed, a draft saved status, and New template, Edit and Archive or Bring back for managers and admins.

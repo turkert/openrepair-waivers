@@ -194,6 +194,14 @@ const MATRIX = [
   ['POST', '/signings/:id/void', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['POST', '/signings/:id/notes', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/records/:id', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/signings/:id/kiosk', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['GET', '/kiosks', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/kiosks', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
+  ['DELETE', '/kiosks/:id', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
+  // Kiosk routes take only a kiosk key (Authorization: Kiosk orwk_...). A staff cookie is not one.
+  ['GET', '/kiosk/me', { none: 401, tech: 401, admin: 401 }],
+  ['GET', '/kiosk/next', { none: 401, tech: 401, admin: 401 }],
+  ['POST', '/kiosk/leave', { none: 401, tech: 401, admin: 401 }],
   // Public customer routes: an unknown link gets 410 whoever asks.
   ['GET', '/sign/:token', { none: 410, tech: 410 }],
   ['POST', '/sign/:token/events', { none: 410, tech: 410 }],

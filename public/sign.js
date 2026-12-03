@@ -10,6 +10,28 @@
   let visit = null;
   try { visit = sessionStorage.getItem(KEY); } catch (e) { visit = null; }
 
+  // On a kiosk tablet (MVP item 9) the page goes back to the kiosk welcome screen when it is done,
+  // and also when nobody touches it for a while, so the next customer never sees this one.
+  // IDLE_RETURN_MS matches IDLE_RETURN_MS in src/kiosks.js.
+  const IDLE_RETURN_MS = 5 * 60e3;
+  let onKiosk = false;
+  try { onKiosk = !!localStorage.getItem('orw-kiosk'); } catch (e) { onKiosk = false; }
+  let idleTimer = null;
+  function backToKiosk(after) {
+    if (!onKiosk) return false;
+    clearTimeout(idleTimer);
+    setTimeout(() => { try { sessionStorage.removeItem(KEY); } catch (e) { /* private mode */ } location.replace('/kiosk'); }, after);
+    return true;
+  }
+  function stillHere() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => backToKiosk(0), IDLE_RETURN_MS);
+  }
+  if (onKiosk) {
+    ['pointerdown', 'keydown', 'input'].forEach((t) => document.addEventListener(t, stillHere, { passive: true }));
+    stillHere();
+  }
+
   // Make an element. attrs are properties or attributes; children are nodes or plain text.
   function el(tag, attrs) {
     const node = document.createElement(tag);
@@ -50,6 +72,7 @@
     try { sessionStorage.removeItem(KEY); } catch (e) { /* private mode */ }
     footer.textContent = '';
     show(el('h1', { text: 'This link cannot be used' }), el('p', { text: message }));
+    backToKiosk(20000);
   }
 
   async function load() {
@@ -83,6 +106,7 @@
           const r = await api('POST', '/events', { type: 'consent.declined' });
           if (!r.ok) { if (r.status === 410) return showGone(r.data.error); err.textContent = r.data.error; return; }
           show(el('h1', { text: c.title }), el('p', { text: r.data.message }));
+          backToKiosk(20000);
         } }),
       ),
     );
@@ -236,8 +260,9 @@
       el('p', { class: 'code', text: done.verify_code }),
       el('p', { class: 'hash' }, 'Record hash: ', done.record_hash),
       el('p', { class: 'muted', text: w.copy }),
-      done.kiosk ? el('p', { text: w.kiosk }) : null,
+      done.kiosk || onKiosk ? el('p', { text: w.kiosk }) : null,
     );
+    if (backToKiosk(20000)) return;
     if (done.kiosk) setTimeout(() => { footer.textContent = ''; show(el('p', { text: 'Thank you.' })); }, 20000);
   }
 

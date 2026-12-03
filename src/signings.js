@@ -20,6 +20,8 @@ const limits = require('./limits');
 const W = require('./sign-wording');
 const search = require('./search');
 const supplier = require('./supplier');
+const K = require('./kiosks');
+const QR = require('../public/qr');
 
 const RECORD_FORMAT = 'openrepair-waivers-record';
 const RECORD_FORMAT_VERSION = 1;
@@ -178,7 +180,7 @@ function signingOut(s) {
     ticket_number: s.ticket_number, fields: JSON.parse(s.staff_values || '{}'),
     created_at: s.created_at, sent_at: s.sent_at, expires_at: s.expires_at, opened_at: s.opened_at,
     consent_at: s.consent_at, completed_at: s.completed_at, record_id: s.record_id,
-    voided_at: s.voided_at, void_reason: s.void_reason,
+    voided_at: s.voided_at, void_reason: s.void_reason, kiosk_id: s.kiosk_id ?? null,
   };
 }
 
@@ -189,16 +191,26 @@ function findSigning(id) {
 }
 
 // Leave draft: make the link token and start the clock on it. The token is returned once.
-function sendInternal(s, via, who) {
+function sendInternal(s, via, who, kiosk = null) {
   const token = random.bytes(16).toString('base64url');
   const sentAt = iso();
   const expires = iso(now() + linkHours() * 3600e3);
   run("UPDATE signings SET token_hash = ?, status = 'sent', sent_at = ?, expires_at = ? WHERE id = ?", tokenHash(token), sentAt, expires, s.id);
-  audit.append('signing.sent', { who, signing_id: s.id, data: { via, expires_at: expires } });
+  const data = { via, expires_at: expires };
+  if (kiosk) { data.kiosk_id = kiosk.id; K.queue(s.id, kiosk.id); }
+  audit.append('signing.sent', { who, signing_id: s.id, data });
   return { token, expires_at: expires };
 }
 
 const linkOf = (origin, token) => `${origin || ''}/s/${token}`;
+// The link as returned to staff and integrations: the address, its expiry and a QR code as SVG.
+// The QR code is made here, with no outside service (public/qr.js).
+function linkOut(origin, sent) {
+  const url = linkOf(origin, sent.token);
+  return { token: sent.token, url, expires_at: sent.expires_at, qr_svg: QR.toSvg(url) };
+}
+// A signing sent to a kiosk tablet: no link is returned, since the tablet gets its own fresh token.
+const kioskOut = (k) => ({ id: k.id, name: k.name });
 
 function createSigning(body, who, origin) {
   const { template, version, blocks } = activeVersion(body.template);
@@ -219,6 +231,9 @@ function createSigning(body, who, origin) {
   const ticket = cleanText(body.ticket_number, 'Ticket number', LIMITS.ticket);
   const staff = readValues(blocks, body.fields, 'staff', 'staff');
   if (body.draft !== undefined && typeof body.draft !== 'boolean') throw new AppError('draft must be true or false');
+  const kiosk = K.activeKiosk(body.kiosk);
+  if (kiosk && channel !== 'kiosk') throw new AppError('kiosk can only be given with channel kiosk');
+  if (kiosk && body.draft) throw new AppError('A signing sent to a kiosk cannot be a draft');
 
   return tx(() => {
     const r = run(`INSERT INTO signings (template_id, template_slug, version, version_hash, status, channel, customer_name, customer_phone,
@@ -229,11 +244,12 @@ function createSigning(body, who, origin) {
     const id = Number(r.lastInsertRowid);
     search.indexSigning(findSigning(id));
     audit.append('signing.created', { who, signing_id: id, data: { template: template.slug, version: version.version, version_hash: version.hash, channel } });
-    let link = null;
-    if (!body.draft) {
-      const sent = sendInternal(findSigning(id), DEFAULT_VIA[channel], who);
-      link = { token: sent.token, url: linkOf(origin, sent.token), expires_at: sent.expires_at };
+    if (kiosk) {
+      sendInternal(findSigning(id), 'kiosk', who, kiosk);
+      return { signing: signingOut(findSigning(id)), link: null, kiosk: kioskOut(kiosk) };
     }
+    let link = null;
+    if (!body.draft) link = linkOut(origin, sendInternal(findSigning(id), DEFAULT_VIA[channel], who));
     return { signing: signingOut(findSigning(id)), link };
   });
 }
@@ -246,8 +262,37 @@ function sendSigning(id, body, who, origin) {
     const via = body.via ?? DEFAULT_VIA[s.channel];
     if (!SENT_VIA.includes(via)) throw new AppError(`via must be one of ${SENT_VIA.join(', ')}`);
     const sent = sendInternal(s, via, who);
-    return { signing: signingOut(findSigning(id)), link: { token: sent.token, url: linkOf(origin, sent.token), expires_at: sent.expires_at } };
+    return { signing: signingOut(findSigning(id)), link: linkOut(origin, sent) };
   });
+}
+
+// Send a signing to a kiosk tablet: a draft leaves draft, and a waiting signing moves to the
+// tablet (for example when the customer walked away and comes back, or the tablet was restarted).
+// The tablet gets a fresh link token when it picks the signing up, so any older link stops working.
+function sendToKiosk(id, body, who) {
+  const kiosk = K.activeKiosk(body.kiosk);
+  if (!kiosk) throw new AppError('Pick a kiosk tablet');
+  return tx(() => {
+    let s = findSigning(id);
+    if (LIVE.includes(s.status) && s.expires_at <= iso()) { expire(s); s = findSigning(id); }
+    if (s.status === 'draft') sendInternal(s, 'kiosk', who, kiosk);
+    else if (LIVE.includes(s.status)) {
+      K.queue(s.id, kiosk.id);
+      audit.append('signing.sent', { who, signing_id: s.id, data: { via: 'kiosk', expires_at: s.expires_at, kiosk_id: kiosk.id, again: true } });
+    } else throw new AppError('This signing can no longer be signed', 409);
+    return { signing: signingOut(findSigning(id)), kiosk: kioskOut(kiosk) };
+  });
+}
+
+// For the kiosk pick up (src/kiosks.js): a fresh link token for a waiting signing, or null when it
+// can no longer be signed. The expiry stays as it was.
+function renewForKiosk(signingId) {
+  const s = get('SELECT * FROM signings WHERE id = ?', signingId);
+  if (!s || !LIVE.includes(s.status)) return null;
+  if (s.expires_at <= iso()) { expire(s); return null; }
+  const token = random.bytes(16).toString('base64url');
+  run('UPDATE signings SET token_hash = ? WHERE id = ?', tokenHash(token), s.id);
+  return { token, expires_at: s.expires_at };
 }
 
 function expire(s) {
@@ -399,6 +444,7 @@ function getSigning(id) {
   const t = get('SELECT name FROM templates WHERE id = ?', s.template_id);
   const out = signingOut(s);
   out.template.name = t ? t.name : s.template_slug;
+  if (s.kiosk_id) out.kiosk = { id: s.kiosk_id, name: K.kioskNames()[s.kiosk_id] || null };
   return { signing: { ...out, voided_by: s.voided_by ? actorName(s.voided_by) : null }, marks, events, notes: notesOf(s.id), record: rec };
 }
 
@@ -408,6 +454,7 @@ function voidSigning(id, body, who) {
     const s = findSigning(id);
     if (s.status === 'voided') throw new AppError('This signing is already void', 409);
     run("UPDATE signings SET status = 'voided', voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?", iso(), audit.actorOf(who), reason, s.id);
+    run('DELETE FROM kiosk_queue WHERE signing_id = ?', s.id);
     audit.append('signing.voided', { who, signing_id: s.id, data: { reason, was: s.status } });
     return { signing: signingOut(findSigning(id)) };
   });
@@ -640,7 +687,8 @@ function complete(token, body, client) {
 }
 
 module.exports = {
-  LIMITS, CHANNELS, SENT_VIA, DEFAULT_LINK_HOURS, NOTE_MAX, tokenHash, createSigning, sendSigning, listSignings, listQuery, getSigning,
+  LIMITS, CHANNELS, SENT_VIA, DEFAULT_LINK_HOURS, NOTE_MAX, tokenHash, createSigning, sendSigning, sendToKiosk, renewForKiosk,
+  listSignings, listQuery, getSigning,
   dashboard, addNote,
   voidSigning, getRecord, expireDue, openForCustomer, customerEvent, complete, countRequest, live,
 };

@@ -8,6 +8,7 @@ const limits = require('./limits');
 const T = require('./templates');
 const audit = require('./audit');
 const SG = require('./signings');
+const K = require('./kiosks');
 const { tx, settingGet, settingSet } = require('./db');
 const { AppError, friendlyError } = require('./errors');
 const { VERSION } = require('./version');
@@ -85,9 +86,26 @@ add('GET', '/signings', 'tech', (c) => SG.listSignings(c.query));
 add('POST', '/signings', 'tech', (c) => SG.createSigning(c.body, c.who, c.origin));
 add('GET', '/signings/:id', 'tech', (c) => SG.getSigning(c.id));
 add('POST', '/signings/:id/send', 'tech', (c) => SG.sendSigning(c.id, c.body, c.who, c.origin));
+add('POST', '/signings/:id/kiosk', 'tech', (c) => SG.sendToKiosk(c.id, c.body, c.who));
 add('POST', '/signings/:id/void', 'manager', (c) => SG.voidSigning(c.id, c.body, c.who));
 add('POST', '/signings/:id/notes', 'tech', (c) => SG.addNote(c.id, c.body, c.who));
 add('GET', '/records/:id', 'tech', (c) => SG.getRecord(c.params.id));
+
+// ---- kiosk tablets (MVP item 9). Staff list them; managers add and revoke them. Adding one with
+// this_device: true also signs the staff member out of this browser, so the tablet holds no staff
+// session, only its kiosk token.
+add('GET', '/kiosks', 'tech', () => K.listKiosks());
+add('POST', '/kiosks', 'manager', (c) => { const out = K.createKiosk(c.body, c.who); if (c.body.this_device === true && !c.user.api_key_id) c.logout(); return out; });
+add('DELETE', '/kiosks/:id', 'manager', (c) => K.revokeKiosk(c.id, c.who));
+// The kiosk itself, signed in with its kiosk token (Authorization: Kiosk orwk_...).
+add('GET', '/kiosk/me', 'kiosk', (c) => K.me(c.kiosk));
+add('GET', '/kiosk/next', 'kiosk', (c) => K.next(c.kiosk, SG.renewForKiosk));
+add('POST', '/kiosk/leave', 'kiosk', (c) => {
+  const u = A.login(c.body.email, c.body.password, c.ip);
+  K.leave(c.kiosk, u, { ...u, ...c.client });
+  c.login(u.id);
+  return { ok: true };
+});
 
 // ---- the customer sign page (public, by link token, rate limited per token and per address)
 add('GET', '/sign/:token', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.openForCustomer(c.params.token, c.query.visit, c.client); });
@@ -134,7 +152,11 @@ async function handleApi(request, path, ip = '') {
         if (!c.body || typeof c.body !== 'object' || Array.isArray(c.body)) throw new AppError('Send a JSON object');
       }
     }
-    if (route.access !== 'public') {
+    if (route.access === 'kiosk') {
+      const auth = request.headers.get('authorization') || '';
+      c.kiosk = auth.startsWith('Kiosk ') ? K.check(auth.slice(6).trim(), ip) : null;
+      if (!c.kiosk) return json({ error: 'This tablet is not a kiosk, or its kiosk key was revoked' }, 401);
+    } else if (route.access !== 'public') {
       const auth = request.headers.get('authorization') || '';
       const bearer = auth.startsWith('Bearer ');
       let cookie = ''; try { cookie = decodeURIComponent(cookieOf(request, COOKIE) || ''); } catch { cookie = ''; }

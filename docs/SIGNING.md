@@ -58,7 +58,7 @@ Each step writes one event, in this order for a normal signing:
 | Step | Event | Data |
 | --- | --- | --- |
 | Staff start the signing | signing.created | template, version, version hash, channel |
-| The link is made | signing.sent | how (link_copied, qr_shown, kiosk), expiry time |
+| The link is made | signing.sent | how (link_copied, qr_shown, kiosk), expiry time, and for a kiosk its id (again: true when a waiting signing is sent to a kiosk again) |
 | The customer opens the link (once per visit) | document.opened | none |
 | The consent screen is shown | consent.shown | consent wording hash and version |
 | The customer agrees | consent.accepted | consent wording hash and version |
@@ -74,9 +74,10 @@ Other events: consent.declined, signing.voided (with the reason), signing.expire
 | Method and path | Role | What it does |
 | --- | --- | --- |
 | GET /api/signings | tech | List, newest first. Query: status, before, limit |
-| POST /api/signings | tech | Start a signing. Body: template, channel, customer, device, ticket_number, fields, draft. Returns the signing and, unless it is a draft, the link (shown once) |
+| POST /api/signings | tech | Start a signing. Body: template, channel (link, qr or kiosk), kiosk (a kiosk id, with channel kiosk), customer, device, ticket_number, fields, draft. Returns the signing and, unless it is a draft or sent to a kiosk, the link (shown once) with its QR code as SVG in qr_svg |
 | GET /api/signings/:id | tech | The signing, its clause marks, its events and its record summary |
-| POST /api/signings/:id/send | tech | Send a draft. Body: via. Returns the link (shown once) |
+| POST /api/signings/:id/send | tech | Send a draft. Body: via. Returns the link (shown once) with its QR code as SVG in qr_svg |
+| POST /api/signings/:id/kiosk | tech | Send a draft or waiting signing to a kiosk tablet. Body: kiosk. See docs/KIOSK.md |
 | POST /api/signings/:id/void | manager | Void with a reason. A signed record stays |
 | GET /api/records/:id | tech | The sealed record and its hash |
 | GET /api/sign/:token | public | The sign page data. Query: visit |

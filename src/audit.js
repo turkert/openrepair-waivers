@@ -28,6 +28,8 @@ const TYPES = Object.freeze([
   'pos.attached', 'privacy.trimmed', 'export.created', 'import.completed', 'note.added',
   // Staff and key changes, added 2026-11-29. Their data never holds a name, email or password.
   'user.created', 'user.updated', 'apikey.created', 'apikey.revoked',
+  // Kiosk tablets, added 2026-12-03 (MVP item 9).
+  'kiosk.added', 'kiosk.revoked',
 ]);
 
 const LIMIT_UA = 400;

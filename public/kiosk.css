@@ -1,0 +1,10 @@
+/* Kiosk screen for a shop tablet (MVP item 9). Large text, one thing on screen, no staff menu. */
+.kiosk { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.kiosk-main { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; max-width: 40rem; margin: 0 auto; padding: 24px 16px; }
+.kiosk h1 { font-size: clamp(1.5rem, 5vw, 2.5rem); line-height: 1.25; margin: 0 0 1rem; overflow-wrap: anywhere; }
+.kiosk .leave { text-align: left; width: 100%; max-width: 24rem; }
+.kiosk .leave button { min-height: 44px; }
+/* The staff corner: a large touch target with nothing drawn, top right. Visible when focused. */
+.corner { position: fixed; top: 0; right: 0; width: 64px; height: 64px; padding: 0; margin: 0; border: 0; background: transparent; opacity: 0; z-index: 2; }
+.corner:focus-visible { opacity: 1; outline: 3px solid var(--accent); outline-offset: -3px; }
+.banner { margin: 0; padding: 12px 16px; background: #fff4ce; color: #3d2f00; text-align: center; }
