@@ -99,13 +99,16 @@ test('4. there is no way to change, hide or add a supplier', async () => {
 
 test('5. customer facing pages carry no supplier name or link', () => {
   // Customer pages (sign, kiosk, verify) arrive in later MVP items; each one is added here.
-  const customerPages = ['public/sign.html', 'public/sign.js', 'public/sign.css', 'public/kiosk.html', 'public/kiosk.js', 'public/kiosk.css', 'public/qr.js', 'src/kiosks.js', 'public/verify.html'].map((p) => path.join(ROOT, p)).filter((p) => fs.existsSync(p));
+  const customerPages = ['public/sign.html', 'public/sign.js', 'public/sign.css', 'public/kiosk.html', 'public/kiosk.js', 'public/kiosk.css', 'public/qr.js', 'src/kiosks.js', 'src/pdf.js', 'src/pdf-fonts.js', 'public/verify.html'].map((p) => path.join(ROOT, p)).filter((p) => fs.existsSync(p));
   // The kiosk files (MVP item 9) must exist, so this check cannot pass by them going missing.
-  for (const f of ['public/kiosk.html', 'public/kiosk.js', 'public/kiosk.css', 'public/qr.js', 'src/kiosks.js']) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
+  for (const f of ['public/kiosk.html', 'public/kiosk.js', 'public/kiosk.css', 'public/qr.js', 'src/kiosks.js', 'src/pdf.js']) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
   for (const p of customerPages) assert.doesNotMatch(fs.readFileSync(p, 'utf8'), /parts4cells|p4c/i, p);
   // The kiosk wording shown to customers never names a supplier either.
   const K = require('../src/kiosks');
   assert.doesNotMatch(JSON.stringify(K.WORDING), /supplier|parts4cells|p4c/i);
+  // The PDF copies (MVP item 10): event names and the wording drawn into every file.
+  const PDF = require('../src/pdf');
+  assert.doesNotMatch(JSON.stringify(PDF.EVENT_NAMES), /supplier|parts4cells|p4c/i);
 });
 
 test('startup check blocks the staff app when a placement is missing', async () => {

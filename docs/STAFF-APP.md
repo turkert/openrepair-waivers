@@ -55,7 +55,7 @@ Each signing gets a few short search terms in its own table (`signing_search`, s
 
 - The customer, document and version, and the status: waiting since, signed on, expired on, or voided on, by whom and why.
 - The customer and device details.
-- For a signed document, the proof: the verify code, the record hash and how it was signed (drawn, or typed name with the confirm step). Downloading the signed copy and the audit report, and emailing a copy, are things we're working on.
+- For a signed document, the proof: the verify code, the record hash and how it was signed (drawn, or typed name with the confirm step). Download signed copy and Download audit report give the two PDF files (see `docs/PDF.md`); each download is added to the audit trail. Emailing a copy is something we're working on.
 - Staff notes.
 - What happened, in order: every audit event for this signing with its time and who did it.
 

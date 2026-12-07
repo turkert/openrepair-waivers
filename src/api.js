@@ -90,6 +90,9 @@ add('POST', '/signings/:id/kiosk', 'tech', (c) => SG.sendToKiosk(c.id, c.body, c
 add('POST', '/signings/:id/void', 'manager', (c) => SG.voidSigning(c.id, c.body, c.who));
 add('POST', '/signings/:id/notes', 'tech', (c) => SG.addNote(c.id, c.body, c.who));
 add('GET', '/records/:id', 'tech', (c) => SG.getRecord(c.params.id));
+// PDF copies (MVP item 10): drawn from the sealed record on request; each download is audited.
+add('GET', '/records/:id/pdf', 'tech', (c) => SG.recordPdf(c.params.id, c.who));
+add('GET', '/records/:id/audit.pdf', 'tech', (c) => SG.auditPdf(c.params.id, c.who));
 
 // ---- kiosk tablets (MVP item 9). Staff list them; managers add and revoke them. Adding one with
 // this_device: true also signs the staff member out of this browser, so the tablet holds no staff
@@ -111,8 +114,16 @@ add('POST', '/kiosk/leave', 'kiosk', (c) => {
 add('GET', '/sign/:token', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.openForCustomer(c.params.token, c.query.visit, c.client); });
 add('POST', '/sign/:token/events', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.customerEvent(c.params.token, c.body, c.client); });
 add('POST', '/sign/:token/complete', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.complete(c.params.token, c.body, c.client); });
+add('GET', '/sign/:token/pdf', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.customerPdf(c.params.token, c.client); });
 
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
+// A handler that returns { pdf, filename } gets a file download instead of JSON.
+function fileOrJson(out, headers) {
+  if (out && out.pdf instanceof Uint8Array) {
+    return new Response(out.pdf, { status: 200, headers: { ...headers, 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${out.filename.replace(/[^A-Za-z0-9._-]/g, '')}"`, 'Content-Length': String(out.pdf.length) } });
+  }
+  return json(out, 200, headers);
+}
 
 // Cookie signed writes must come from our own pages (CSRF protection), as in OpenRepairPOS.
 function sameOrigin(request, url) {
@@ -167,7 +178,7 @@ async function handleApi(request, path, ip = '') {
       if (!bearer && request.method !== 'GET' && !sameOrigin(request, url)) return json({ error: 'Cross-site request blocked' }, 403);
       c.who = { ...c.user, ...c.client };
     } else if (request.method !== 'GET' && !sameOrigin(request, url)) return json({ error: 'Cross-site request blocked' }, 403);
-    return json(await route.fn(c), 200, headers);
+    return fileOrJson(await route.fn(c), headers);
   } catch (e) {
     const f = friendlyError(e);
     if (!f) { console.error('API error on', request.method, path, e && e.name); return json({ error: 'Server error' }, 500); }

@@ -14,7 +14,8 @@
 .sign .field { margin: 0 0 12px; }
 .sign .field input, .sign .field select { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: inherit; }
 .sign .buttons { display: flex; gap: 12px; flex-wrap: wrap; margin: 1rem 0; }
-.sign button { min-height: 44px; }
+.sign button, .sign .button { min-height: 44px; }
+.sign a.button { display: inline-flex; align-items: center; }
 .sign button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
 .sign .pad { display: block; width: 100%; height: 180px; border: 2px dashed var(--line); border-radius: 8px; background: #fff; touch-action: none; }
 .sign .typed-mark { font-family: "Times New Roman", Times, serif; font-style: italic; font-size: 1.75rem; min-height: 2.5rem; }

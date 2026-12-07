@@ -254,14 +254,17 @@
   function renderDone(done) {
     try { sessionStorage.removeItem(KEY); } catch (e) { /* private mode */ }
     const w = done.wording;
-    show(
+    // Parts that do not apply are null and left out (a null child would show as the word null).
+    show(...[
       el('h1', { text: w.title }),
       el('p', { text: w.body }),
       el('p', { class: 'code', text: done.verify_code }),
       el('p', { class: 'hash' }, 'Record hash: ', done.record_hash),
-      el('p', { class: 'muted', text: w.copy }),
+      // The customer's copy as a PDF, from the same link until it expires. Never on a shop tablet.
+      done.copy_until && !onKiosk ? el('p', { class: 'buttons' }, el('a', { class: 'button', href: `/api/sign/${encodeURIComponent(token)}/pdf`, download: `signed-copy-${done.verify_code}.pdf`, text: w.download })) : null,
+      el('p', { class: 'muted', text: onKiosk ? w.copy_kiosk : w.copy }),
       done.kiosk || onKiosk ? el('p', { text: w.kiosk }) : null,
-    );
+    ].filter(Boolean));
     if (backToKiosk(20000)) return;
     if (done.kiosk) setTimeout(() => { footer.textContent = ''; show(el('p', { text: 'Thank you.' })); }, 20000);
   }

@@ -194,6 +194,8 @@ const MATRIX = [
   ['POST', '/signings/:id/void', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['POST', '/signings/:id/notes', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/records/:id', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['GET', '/records/:id/pdf', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['GET', '/records/:id/audit.pdf', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/signings/:id/kiosk', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/kiosks', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/kiosks', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
@@ -206,6 +208,7 @@ const MATRIX = [
   ['GET', '/sign/:token', { none: 410, tech: 410 }],
   ['POST', '/sign/:token/events', { none: 410, tech: 410 }],
   ['POST', '/sign/:token/complete', { none: 410, tech: 410 }],
+  ['GET', '/sign/:token/pdf', { none: 410, tech: 410 }],
 ];
 
 test('every API route has a row in the role matrix, and no route touches a supplier', { skip: !NODE }, () => {

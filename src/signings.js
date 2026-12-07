@@ -22,6 +22,7 @@ const search = require('./search');
 const supplier = require('./supplier');
 const K = require('./kiosks');
 const QR = require('../public/qr');
+const PDF = require('./pdf');
 
 const RECORD_FORMAT = 'openrepair-waivers-record';
 const RECORD_FORMAT_VERSION = 1;
@@ -466,6 +467,70 @@ function getRecord(id) {
   return { id: r.id, signing_id: r.signing_id, verify_code: r.verify_code, hash: r.hash, sealed_at: r.sealed_at, record: JSON.parse(r.body) };
 }
 
+// ---------- PDF copies (MVP item 10). Nothing is stored: each PDF is drawn from the sealed record
+// on request, and comes out byte for byte the same each time for the same record and state.
+
+// Every event of one signing, in order, past the 500 rows of one list page.
+function eventsOf(signingId) {
+  const out = [];
+  let after;
+  for (;;) {
+    const page = audit.list({ signing_id: signingId, after, limit: 500 });
+    out.push(...page.events);
+    if (page.next_after === null) return out;
+    after = page.next_after;
+  }
+}
+
+function recordRow(id) {
+  const r = get('SELECT * FROM records WHERE id = ?', String(id));
+  if (!r) throw new AppError('Record not found', 404);
+  return r;
+}
+
+const pdfFile = (bytes, name) => ({ pdf: bytes, filename: name });
+
+function copyFor(r, s) {
+  const voided = s.status === 'voided' ? { at: s.voided_at, reason: s.void_reason } : null;
+  return PDF.signedCopy(r, { events: eventsOf(s.id), voided });
+}
+
+// GET /api/records/:id/pdf. The download is written to the audit trail.
+function recordPdf(id, who) {
+  const r = recordRow(id);
+  const s = findSigning(r.signing_id);
+  const out = copyFor(r, s);
+  tx(() => audit.append('copy.downloaded', { who, signing_id: s.id, data: { record_id: r.id, file: 'signed_copy', by: 'staff' } }));
+  return pdfFile(out.bytes, `signed-copy-${r.verify_code}.pdf`);
+}
+
+// GET /api/records/:id/audit.pdf. Every event of the signing so far, with the chain check result
+// at this moment. The download itself is written after the report is made.
+function auditPdf(id, who) {
+  const r = recordRow(id);
+  const s = findSigning(r.signing_id);
+  const events = eventsOf(s.id);
+  const names = Object.fromEntries([...new Set(events.map((e) => e.actor))].map((a) => [a, actorName(a)]));
+  let chain;
+  try { chain = audit.verify(); } catch { chain = { ok: false, first_bad: null }; }
+  const out = PDF.auditReport(r, events, { made: { at: iso(), chain }, shopName: shopName(), names });
+  tx(() => audit.append('copy.downloaded', { who, signing_id: s.id, data: { record_id: r.id, file: 'audit_report', by: 'staff', report_hash: out.report_hash } }));
+  return pdfFile(out.bytes, `audit-report-${r.verify_code}.pdf`);
+}
+
+// GET /api/sign/:token/pdf. The customer's own copy, from the same link, until the link's expiry
+// time. Not on a shop tablet: the next customer must not be able to open it there.
+function customerPdf(token, client) {
+  if (typeof token !== 'string' || !TOKEN_RE.test(token)) throw gone();
+  const s = get('SELECT * FROM signings WHERE token_hash = ?', tokenHash(token));
+  if (!s || s.status !== 'completed' || !s.record_id || !s.expires_at || s.expires_at <= iso()) throw gone();
+  if (s.channel === 'kiosk') throw new AppError(W.SIGN.copy_kiosk, 403);
+  const r = recordRow(s.record_id);
+  const out = copyFor(r, s);
+  tx(() => audit.append('copy.downloaded', { ...customerWho(client), signing_id: s.id, data: { record_id: r.id, file: 'signed_copy', by: 'customer' } }));
+  return pdfFile(out.bytes, `signed-copy-${r.verify_code}.pdf`);
+}
+
 // ---------- customer side (public, by token)
 
 function gone() {
@@ -681,7 +746,11 @@ function complete(token, body, client) {
     audit.append('record.sealed', { ...c, signing_id: s.id, data: { record_id: recordId, record_hash: hash, version_hash: cur.version_hash, verify_code: code } });
     return {
       done: true, record_id: recordId, verify_code: code, record_hash: hash, kiosk: cur.channel === 'kiosk',
-      wording: { title: W.SIGN.done_title, body: W.SIGN.done_body, kiosk: W.SIGN.done_kiosk, copy: W.SIGN.copy_soon },
+      wording: {
+        title: W.SIGN.done_title, body: W.SIGN.done_body, kiosk: W.SIGN.done_kiosk,
+        copy: cur.channel === 'kiosk' ? W.SIGN.copy_kiosk : W.SIGN.copy_note, copy_kiosk: W.SIGN.copy_kiosk, download: W.SIGN.download_button,
+      },
+      copy_until: cur.channel === 'kiosk' ? null : cur.expires_at,
     };
   });
 }
@@ -690,5 +759,5 @@ module.exports = {
   LIMITS, CHANNELS, SENT_VIA, DEFAULT_LINK_HOURS, NOTE_MAX, tokenHash, createSigning, sendSigning, sendToKiosk, renewForKiosk,
   listSignings, listQuery, getSigning,
   dashboard, addNote,
-  voidSigning, getRecord, expireDue, openForCustomer, customerEvent, complete, countRequest, live,
+  voidSigning, getRecord, recordPdf, auditPdf, customerPdf, eventsOf, expireDue, openForCustomer, customerEvent, complete, countRequest, live,
 };

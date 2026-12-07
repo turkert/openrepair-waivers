@@ -813,7 +813,10 @@
       h('p', null, 'Verify code ', h('code', { text: d.record.verify_code }), '.'),
       h('p', { class: 'hash' }, 'Record hash ', h('code', { text: d.record.hash }), '.'),
       h('p', { text: `Signed with: ${d.record.signature_method === 'typed' ? 'typed name with confirm step' : 'drawn signature'}.` }),
-      h('p', { class: 'muted small', text: 'Download signed copy, Download audit report and Email copy to customer: we\'re working on it.' })) : null;
+      h('p', { class: 'buttons' },
+        h('a', { class: 'button', href: `/api/records/${encodeURIComponent(d.record.id)}/pdf`, download: `signed-copy-${d.record.verify_code}.pdf`, text: 'Download signed copy' }),
+        h('a', { class: 'button secondary', href: `/api/records/${encodeURIComponent(d.record.id)}/audit.pdf`, download: `audit-report-${d.record.verify_code}.pdf`, text: 'Download audit report' })),
+      h('p', { class: 'muted small', text: 'Each download is added to the audit trail. Email copy to customer: we\'re working on it.' })) : null;
 
     // Notes
     const noteErr = errorBox();
