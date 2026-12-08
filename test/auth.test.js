@@ -209,6 +209,9 @@ const MATRIX = [
   ['POST', '/sign/:token/events', { none: 410, tech: 410 }],
   ['POST', '/sign/:token/complete', { none: 410, tech: 410 }],
   ['GET', '/sign/:token/pdf', { none: 410, tech: 410 }],
+  // The public verify page: a code that does not exist gets 404 whoever asks.
+  ['GET', '/verify/:code', { none: 404, tech: 404 }],
+  ['POST', '/verify/:code/check', { none: 404, tech: 404 }],
 ];
 
 test('every API route has a row in the role matrix, and no route touches a supplier', { skip: !NODE }, () => {

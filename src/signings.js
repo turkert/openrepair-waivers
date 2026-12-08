@@ -748,7 +748,7 @@ function complete(token, body, client) {
       done: true, record_id: recordId, verify_code: code, record_hash: hash, kiosk: cur.channel === 'kiosk',
       wording: {
         title: W.SIGN.done_title, body: W.SIGN.done_body, kiosk: W.SIGN.done_kiosk,
-        copy: cur.channel === 'kiosk' ? W.SIGN.copy_kiosk : W.SIGN.copy_note, copy_kiosk: W.SIGN.copy_kiosk, download: W.SIGN.download_button,
+        copy: cur.channel === 'kiosk' ? W.SIGN.copy_kiosk : W.SIGN.copy_note, copy_kiosk: W.SIGN.copy_kiosk, download: W.SIGN.download_button, verify: W.SIGN.verify_link,
       },
       copy_until: cur.channel === 'kiosk' ? null : cur.expires_at,
     };
@@ -759,5 +759,5 @@ module.exports = {
   LIMITS, CHANNELS, SENT_VIA, DEFAULT_LINK_HOURS, NOTE_MAX, tokenHash, createSigning, sendSigning, sendToKiosk, renewForKiosk,
   listSignings, listQuery, getSigning,
   dashboard, addNote,
-  voidSigning, getRecord, recordPdf, auditPdf, customerPdf, eventsOf, expireDue, openForCustomer, customerEvent, complete, countRequest, live,
+  voidSigning, getRecord, copyFor, recordPdf, auditPdf, customerPdf, eventsOf, expireDue, openForCustomer, customerEvent, complete, countRequest, live,
 };

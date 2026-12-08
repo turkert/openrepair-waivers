@@ -263,6 +263,8 @@
       // The customer's copy as a PDF, from the same link until it expires. Never on a shop tablet.
       done.copy_until && !onKiosk ? el('p', { class: 'buttons' }, el('a', { class: 'button', href: `/api/sign/${encodeURIComponent(token)}/pdf`, download: `signed-copy-${done.verify_code}.pdf`, text: w.download })) : null,
       el('p', { class: 'muted', text: onKiosk ? w.copy_kiosk : w.copy }),
+      // The public verify page for this code (MVP item 11). Not on a shop tablet: the tablet stays on the sign screens.
+      w.verify && !done.kiosk && !onKiosk ? el('p', null, el('a', { href: `/verify/${encodeURIComponent(done.verify_code)}`, rel: 'noreferrer', text: w.verify })) : null,
       done.kiosk || onKiosk ? el('p', { text: w.kiosk }) : null,
     ].filter(Boolean));
     if (backToKiosk(20000)) return;

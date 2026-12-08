@@ -9,16 +9,18 @@ const T = require('./templates');
 const audit = require('./audit');
 const SG = require('./signings');
 const K = require('./kiosks');
+const V = require('./verify');
 const { tx, settingGet, settingSet } = require('./db');
 const { AppError, friendlyError } = require('./errors');
 const { VERSION } = require('./version');
 
 const COOKIE = 'orw_session';
 const routes = [];
-const add = (method, path, access, fn) => {
+// opts.raw: the request body is a file (bytes in c.bytes), not JSON.
+const add = (method, path, access, fn, opts = {}) => {
   const keys = [];
   const re = new RegExp('^' + path.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
-  routes.push({ method, path, re, keys, access, fn });
+  routes.push({ method, path, re, keys, access, fn, raw: !!opts.raw });
 };
 
 const setupCode = () => process.env.SETUP_CODE || '';
@@ -116,6 +118,11 @@ add('POST', '/sign/:token/events', 'public', (c) => { SG.countRequest(c.params.t
 add('POST', '/sign/:token/complete', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.complete(c.params.token, c.body, c.client); });
 add('GET', '/sign/:token/pdf', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.customerPdf(c.params.token, c.client); });
 
+// ---- the public verify page (MVP item 11): no personal data, the same answer shape for any
+// code, rate limited per address. The PDF check takes the file itself as the request body.
+add('GET', '/verify/:code', 'public', (c) => V.lookupApi(c.params.code, c.ip));
+add('POST', '/verify/:code/check', 'public', (c) => V.checkPdf(c.params.code, c.bytes, c.ip), { raw: true });
+
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
 // A handler that returns { pdf, filename } gets a file download instead of JSON.
 function fileOrJson(out, headers) {
@@ -155,7 +162,11 @@ async function handleApi(request, path, ip = '') {
   c.client = { ip, user_agent: request.headers.get('user-agent') || '' };
 
   try {
-    if (!['GET', 'HEAD'].includes(request.method)) {
+    if (route.raw) {
+      const buf = new Uint8Array(await request.arrayBuffer());
+      if (buf.length > 6 * 1024 * 1024) throw new AppError('Request too large', 413);
+      c.bytes = buf;
+    } else if (!['GET', 'HEAD'].includes(request.method)) {
       const text = await request.text();
       if (text.length > 5e6) throw new AppError('Request too large', 413);
       if (text) {
@@ -182,7 +193,7 @@ async function handleApi(request, path, ip = '') {
   } catch (e) {
     const f = friendlyError(e);
     if (!f) { console.error('API error on', request.method, path, e && e.name); return json({ error: 'Server error' }, 500); }
-    return json({ error: f.message }, f.status || 400, f.headers || {});
+    return json(f.body ? { ...f.body, error: f.message } : { error: f.message }, f.status || 400, f.headers || {});
   }
 }
 

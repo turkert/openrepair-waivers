@@ -1,9 +1,11 @@
 // Errors the API shows to the user. Anything else becomes a plain "Server error".
 class AppError extends Error {
-  constructor(message, status = 400, headers = {}) {
+  // body: extra keys for the JSON answer, for routes whose every answer has the same shape.
+  constructor(message, status = 400, headers = {}, body = null) {
     super(message);
     this.status = status;
     this.headers = headers;
+    this.body = body;
   }
 }
 

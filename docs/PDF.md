@@ -21,7 +21,7 @@ The sealed record is attached inside the file as `record.json`, byte for byte th
 qpdf --show-attachment=record.json signed-copy-ABCD-EFGH-JKMN.pdf | sha256sum
 ```
 
-The result must equal the record hash on the last page and in the staff app. If one character of the record changes, the hash changes.
+The result must equal the record hash on the last page and in the staff app. If one character of the record changes, the hash changes. The public verify page does this check for anyone who drops the file on it (see `docs/VERIFY.md`).
 
 The same record always gives the same file, byte for byte, on Node.js and on Cloudflare: there is no clock, no random value and no compression in it. Events after the seal (a download, a note) do not change the copy. A signing voided by the shop gets a line at the top of its copy with the date and the reason.
 

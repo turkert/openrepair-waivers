@@ -1,6 +1,6 @@
 # Signing by link
 
-This page explains how a customer signs a document in OpenRepair Waivers, what is stored, and what each step writes to the audit trail. The sign page, the consent wording and the records are built in. Kiosk mode and QR codes are in `docs/KIOSK.md`, PDF copies in `docs/PDF.md`. The public verify page and email sending are separate items that we're working on.
+This page explains how a customer signs a document in OpenRepair Waivers, what is stored, and what each step writes to the audit trail. The sign page, the consent wording and the records are built in. Kiosk mode and QR codes are in `docs/KIOSK.md`, PDF copies in `docs/PDF.md`, the public verify page in `docs/VERIFY.md`. Email sending is something we're working on.
 
 The templates and the consent wording are a starting point, not legal advice. We do not claim that a signature made with this app is valid in any place. Have your documents and your process checked by a qualified person where your shop operates.
 
@@ -10,7 +10,7 @@ The templates and the consent wording are a starting point, not legal advice. We
 2. The app makes a link such as `https://your-shop.example/s/Xq3...`. Staff copy it, show it, or open it on the shop tablet. The link is shown once.
 3. The customer opens the link. The first screen asks them to agree to sign on a screen instead of on paper. They can say no and ask for paper; the link then stays open in case they change their mind.
 4. After they agree, the document appears with every placeholder filled in. They tick or initial each numbered point, fill in any field the template asks them for, type their full name and sign.
-5. The server checks everything, builds the sealed record, and shows the customer a verify code and a Download my copy button for their signed copy as a PDF (see `docs/PDF.md`). The button works from the same link until it expires. On a shop tablet there is no button; the customer asks staff for a copy.
+5. The server checks everything, builds the sealed record, and shows the customer a verify code, a link to the public verify page for that code (see `docs/VERIFY.md`) and a Download my copy button for their signed copy as a PDF (see `docs/PDF.md`). The button works from the same link until it expires. On a shop tablet there is no button; the customer asks staff for a copy.
 
 A signing can be started as a draft and sent later. A draft has no link and no expiry until it is sent.
 

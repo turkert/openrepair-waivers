@@ -35,6 +35,7 @@ const SIGN = Object.freeze({
   done_body: 'Your verify code is shown below. Anyone with this code can check that this document has not been changed since you signed it.',
   done_kiosk: 'Please hand the tablet back to a member of staff. This screen clears in 20 seconds.',
   download_button: 'Download my copy',
+  verify_link: 'Open the verify page for this document',
   copy_note: 'Your copy is a PDF file. Save it now: this link stops working when it expires. The verify code and record hash are printed in it.',
   copy_kiosk: 'Ask a member of staff if you would like a copy of the signed document.',
   expired: 'This signing link has expired or was already used. Please ask {{shop.name}} for a new one.',

@@ -4,6 +4,7 @@ const supplier = require('./supplier');
 const { schemaVersion } = require('./db');
 const { handleApi } = require('./api');
 const audit = require('./audit');
+const verify = require('./verify');
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -68,6 +69,10 @@ async function handle(request, serveAsset, ip = '') {
   } else if (/^\/s\/[^/]+$/.test(path) && ['GET', 'HEAD'].includes(request.method)) {
     // The customer sign page. The token stays in the address; the page reads it from there.
     res = await serveAsset('/sign.html');
+  } else if ((path === '/verify' || path.startsWith('/verify/')) && ['GET', 'HEAD'].includes(request.method)) {
+    // The public verify page (MVP item 11), drawn here so it works with scripts blocked. Like the
+    // sign page, it keeps working when the startup check fails.
+    res = verify.handlePage(request, path, ip);
   } else if (path === '/kiosk' && ['GET', 'HEAD'].includes(request.method)) {
     // The kiosk screen for a shop tablet (MVP item 9). It holds no staff session; it signs in with
     // its own kiosk token. Like the sign page, it keeps working when the startup check fails.
@@ -79,6 +84,12 @@ async function handle(request, serveAsset, ip = '') {
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
   if (path.startsWith('/api/') || path.startsWith('/mcp') || path === '/health') out.headers.set('Cache-Control', 'no-store');
+  if (path === '/verify' || path.startsWith('/verify/') || path.startsWith('/api/verify/')) {
+    // A verify code is not secret, but its page is not for search engines or other sites' logs.
+    out.headers.set('Cache-Control', 'no-store');
+    out.headers.set('Referrer-Policy', 'no-referrer');
+    out.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
   if (path.startsWith('/s/') || path.startsWith('/api/sign/') || path === '/kiosk' || path.startsWith('/api/kiosk/')) {
     // A signing link and the kiosk screen are private: never cached, never indexed, never sent on as a referrer.
     out.headers.set('Cache-Control', 'no-store');

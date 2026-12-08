@@ -99,9 +99,9 @@ test('4. there is no way to change, hide or add a supplier', async () => {
 
 test('5. customer facing pages carry no supplier name or link', () => {
   // Customer pages (sign, kiosk, verify) arrive in later MVP items; each one is added here.
-  const customerPages = ['public/sign.html', 'public/sign.js', 'public/sign.css', 'public/kiosk.html', 'public/kiosk.js', 'public/kiosk.css', 'public/qr.js', 'src/kiosks.js', 'src/pdf.js', 'src/pdf-fonts.js', 'public/verify.html'].map((p) => path.join(ROOT, p)).filter((p) => fs.existsSync(p));
-  // The kiosk files (MVP item 9) must exist, so this check cannot pass by them going missing.
-  for (const f of ['public/kiosk.html', 'public/kiosk.js', 'public/kiosk.css', 'public/qr.js', 'src/kiosks.js', 'src/pdf.js']) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
+  const customerPages = ['public/sign.html', 'public/sign.js', 'public/sign.css', 'public/kiosk.html', 'public/kiosk.js', 'public/kiosk.css', 'public/qr.js', 'src/kiosks.js', 'src/pdf.js', 'src/pdf-fonts.js', 'src/verify.js', 'public/verify.js', 'public/verify.css'].map((p) => path.join(ROOT, p)).filter((p) => fs.existsSync(p));
+  // The kiosk, PDF and verify files (MVP items 9 to 11) must exist, so this check cannot pass by them going missing.
+  for (const f of ['public/kiosk.html', 'public/kiosk.js', 'public/kiosk.css', 'public/qr.js', 'src/kiosks.js', 'src/pdf.js', 'src/verify.js', 'public/verify.js', 'public/verify.css']) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
   for (const p of customerPages) assert.doesNotMatch(fs.readFileSync(p, 'utf8'), /parts4cells|p4c/i, p);
   // The kiosk wording shown to customers never names a supplier either.
   const K = require('../src/kiosks');
@@ -109,6 +109,9 @@ test('5. customer facing pages carry no supplier name or link', () => {
   // The PDF copies (MVP item 10): event names and the wording drawn into every file.
   const PDF = require('../src/pdf');
   assert.doesNotMatch(JSON.stringify(PDF.EVENT_NAMES), /supplier|parts4cells|p4c/i);
+  // The verify page (MVP item 11): its wording and the page it draws.
+  const V = require('../src/verify');
+  assert.doesNotMatch(JSON.stringify(V.WORDING), /supplier|parts4cells|p4c/i);
 });
 
 test('startup check blocks the staff app when a placement is missing', async () => {
