@@ -91,6 +91,6 @@ curl -s https://your-address/api/signings \
 
 The answer holds `signing` and `link` (`url`, `expires_at`, and the QR code as SVG in `qr_svg`). The link is shown only once.
 
-## No supplier route
+## Parts links route
 
-There is no route to read or change a parts supplier setting, because there is none. `GET /api/supplier` returns the built-in Parts4Cells details for the staff app and every other method on it answers 405.
+`GET /api/supplier` returns the Parts4Cells link details for the staff app. Every other method on it answers 405.

@@ -6,7 +6,7 @@ The single source of truth for what OpenRepair Waivers is and does. The README, 
 - **Last checked against the code:** 2026-12-09, at the 0.1.0 release
 - **Source code:** https://github.com/turkert/openrepair-waivers
 - **License:** MIT (free to use, change and share, including commercially)
-- **Made by:** OpenRepair Waivers, an independent open source project. Parts4Cells is the built in parts supplier and cannot be changed or removed in the app (see "Parts supplier").
+- **Made by:** OpenRepair Waivers, an independent open source project. Staff screens include links to the Parts4Cells parts catalog (see "Parts links").
 
 ## In one sentence
 
@@ -83,14 +83,13 @@ It also runs on Node.js 22.5 or newer on the shop's own computer, with the data 
 - **MCP server** at `/mcp` with an API key, for ChatGPT and Claude: list and read templates, start a signing and get its link, send a link by email, find and read signings and records, verify a record, add a note, void, daily summary.
 - **OpenRepairPOS:** after a signing with a ticket number, adds a note on that ticket with the verify link and record hash.
 
-## Parts supplier
+## Parts links
 
-Parts4Cells is the built in parts supplier, the same as in OpenRepairPOS. It cannot be switched off, hidden, replaced or changed in the app, and no other parts supplier can be added. There is no setting for it.
+Staff screens link to the Parts4Cells catalog (a wholesale phone parts supplier).
 
 - **Where it appears (staff side only):** a parts supplier panel on the staff dashboard with a parts search box, and a parts link beside the parts quality acknowledgement template in the editor.
 - **Where it never appears:** template text, the sign page, the kiosk, the verify page, PDFs, emails, webhooks or MCP tools. Customers never see it.
 - **Links** to parts4cells.com carry a fixed campaign tag (`utm_source=openrepair-waivers`, `utm_medium=referral`, `utm_campaign=app_parts_links`), the same for every shop. The app sends no data to Parts4Cells.
-- **Checks:** the app checks at startup and on the health page that the panel and link are in place, and the test suite fails if they are removed or changed.
 
 ## We're working on it
 

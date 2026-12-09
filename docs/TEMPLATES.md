@@ -43,7 +43,7 @@ An editor note is for staff only. It is shown in the editor and never reaches th
 
 ## The parts link
 
-The template editor shows a parts link beside the parts quality acknowledgement template. It opens the Parts4Cells catalog, the built-in parts supplier, for staff. It is not part of the template, and supplier names or links can never be put inside the text a customer signs.
+The template editor shows a parts link beside the parts quality acknowledgement template. It opens the Parts4Cells catalog for staff. It is not part of the template, and supplier names or links can never be put inside the text a customer signs.
 
 ## The template editor
 

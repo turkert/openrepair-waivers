@@ -60,7 +60,7 @@ The first release: everything a shop needs at the counter on day one.
 - GET /api/dashboard and POST /api/signings/:id/notes. GET /api/signings takes q, template, from and to, and the status words waiting, signed and void. GET /api/status returns the version.
 - docs/STAFF-APP.md.
 - Project skeleton: one fetch handler shared by Node.js 22.5+ and Cloudflare Workers, SQLite through node:sqlite or a Durable Object, append only migrations, and a /health endpoint.
-- Built-in parts supplier module (Parts4Cells) in core code, with a dashboard panel and a template editor parts link on the staff side, a startup check, a health check and tests that fail if the module, its placements or its links change.
+- Parts links module (Parts4Cells), with a dashboard panel and a template editor parts link on the staff side.
 - Security headers and a strict Content-Security-Policy on every response.
 - Staff accounts: the first visitor becomes the admin (with an optional SETUP_CODE), three roles (admin, manager, tech), signed session cookies that end on sign out, role change, password change or deactivation, and protection against cross-site form posts.
 - Login throttling: 10 failed logins per email and address per 15 minutes, 50 per address per hour, counted in the shop's own database so it works the same on Node.js and Cloudflare. A good login resets the count.

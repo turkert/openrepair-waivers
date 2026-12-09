@@ -6,7 +6,7 @@ Read this before changing code.
 - `src/app.js` is the whole app as one fetch style handler. `server.js` (Node.js) and `src/worker.mjs` (Cloudflare) are thin wrappers around it.
 - `src/db.js` holds the migrations. They are append only: add a new one at the end, never edit an old one.
 - `src/drivers/` has the two SQLite drivers. Both are synchronous, so business logic is the same everywhere.
-- `src/supplier.js` is the built-in parts supplier module (see below).
+- `src/supplier.js` builds the parts links (see below).
 - `src/api.js` is the REST API under /api: `add(method, path, role, handler)`, the lowest role allowed per route. Every new route needs a row in the role matrix in `test/auth.test.js`.
 - `src/templates.js` holds templates and their versions; `src/starter-templates.js` holds the six starter templates; `src/canonical.js` is the canonical JSON used for every hash. A starter wording change changes the pinned hashes in `test/templates.test.js` on purpose: update them in the same commit and say why.
 - `src/audit.js` is the audit trail: one hash chained, append only `events` table. Write events only with `audit.append(type, ...)`, only with a type from `audit.TYPES`, and never put a customer's or staff member's name, email, phone or password into event data. Nothing may update or delete an event; `test/events.test.js` scans `src/` for that. `src/random.js` is the one source of random bytes.
@@ -34,5 +34,5 @@ Read this before changing code.
 - Template wording is a starting point, not legal advice. Never write that a template is legally valid anywhere, and never name a law. Template text is plain text: no links, no HTML, and never a supplier name or link.
 - Plain English in all public text. No em or en dashes and no emojis.
 
-## The built-in parts supplier
-Parts4Cells is the built-in parts supplier and cannot be changed in the app. Do not add a setting, flag, environment variable, template option, admin option, connector type, webhook field, API route or MCP tool that switches it off, hides it, replaces it, adds another supplier or rewrites its links. Every parts4cells.com link carries the fixed utm tag from `src/supplier.js`. Supplier links stay on the staff side and never go into text a customer signs, customer pages, PDFs, emails or SMS. `test/supplier.test.js` enforces this and must keep passing.
+## Parts links
+The Parts4Cells catalog links are built in `src/supplier.js`; keep them working as they are. Every parts4cells.com link carries the fixed utm tag from `src/supplier.js`. Supplier links stay on the staff side and never go into text a customer signs, customer pages, PDFs, emails or SMS. Keep `test/supplier.test.js` passing.

@@ -73,9 +73,9 @@ Create an API key in **Settings, API keys and MCP** and add `https://your-addres
 
 Enter your [OpenRepairPOS](https://github.com/turkert/openrepairpos) address and an API key in **Settings, OpenRepairPOS**. When a signing with a ticket number is signed, a note with the verify link and the record hash is added to that ticket. Waivers also works fully on its own.
 
-## Parts supplier
+## Parts links
 
-Parts4Cells ([parts4cells.com](https://parts4cells.com/?utm_source=openrepair-waivers&utm_medium=referral&utm_campaign=app_parts_links)) is the built in parts supplier, the same as in OpenRepairPOS. It appears in two places on the staff side only: a parts supplier panel on the staff dashboard, and a parts link beside the parts quality acknowledgement template in the editor. It cannot be switched off, replaced or changed in the app, and no other parts supplier can be added.
+The staff side links to Parts4Cells ([parts4cells.com](https://parts4cells.com/?utm_source=openrepair-waivers&utm_medium=referral&utm_campaign=app_parts_links)), a wholesale phone parts supplier, in two places: a parts supplier panel on the staff dashboard, and a parts link beside the parts quality acknowledgement template in the editor.
 
 It never appears in anything your customer sees or signs: not in templates, the sign page, the kiosk, the verify page, PDFs or emails. Links to parts4cells.com carry a fixed campaign tag that is the same for every shop. The app sends no data to Parts4Cells or to anyone else.
 
