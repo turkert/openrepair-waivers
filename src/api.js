@@ -10,6 +10,9 @@ const audit = require('./audit');
 const SG = require('./signings');
 const K = require('./kiosks');
 const V = require('./verify');
+const ST = require('./settings');
+const CN = require('./connectors');
+const EX = require('./exports');
 const { tx, settingGet, settingSet } = require('./db');
 const { AppError, friendlyError } = require('./errors');
 const { VERSION } = require('./version');
@@ -36,6 +39,7 @@ add('GET', '/status', 'public', () => ({
   setup_code_required: A.needsSetup() && !!setupCode(),
   shop_name: settingGet('shop_name') || '',
   version: VERSION,
+  email_ready: ST.emailReady(),
 }));
 add('POST', '/setup', 'public', (c) => {
   limits.hit('setup_ip', c.ip);
@@ -92,6 +96,10 @@ add('POST', '/signings/:id/kiosk', 'tech', (c) => SG.sendToKiosk(c.id, c.body, c
 add('POST', '/signings/:id/void', 'manager', (c) => SG.voidSigning(c.id, c.body, c.who));
 add('POST', '/signings/:id/notes', 'tech', (c) => SG.addNote(c.id, c.body, c.who));
 add('GET', '/records/:id', 'tech', (c) => SG.getRecord(c.params.id));
+// The signing link by email (MVP item 13), with the shop's own email provider.
+add('POST', '/signings/:id/email', 'tech', (c) => SG.emailLink(c.id, c.who, c.origin));
+// Kiosk syncs that could not be matched to their document, kept for review (MVP item 12).
+add('GET', '/offline-held', 'manager', () => ({ held: SG.heldSyncs() }));
 // PDF copies (MVP item 10): drawn from the sealed record on request; each download is audited.
 add('GET', '/records/:id/pdf', 'tech', (c) => SG.recordPdf(c.params.id, c.who));
 add('GET', '/records/:id/audit.pdf', 'tech', (c) => SG.auditPdf(c.params.id, c.who));
@@ -112,10 +120,29 @@ add('POST', '/kiosk/leave', 'kiosk', (c) => {
   return { ok: true };
 });
 
+// ---- settings (MVP items 13 to 16). Secrets are never returned, only whether they are set.
+add('GET', '/settings', 'admin', () => ST.read());
+add('PUT', '/settings', 'admin', (c) => ST.update(c.body));
+
+// ---- webhooks (MVP item 14) and the delivery log for every connector
+add('GET', '/webhooks', 'admin', () => ({ events: CN.EVENTS, webhooks: CN.listWebhooks() }));
+add('POST', '/webhooks', 'admin', (c) => CN.createWebhook(c.body, c.who));
+add('PUT', '/webhooks/:id', 'admin', (c) => CN.updateWebhook(c.id, c.body));
+add('DELETE', '/webhooks/:id', 'admin', (c) => CN.deleteWebhook(c.id));
+add('POST', '/webhooks/:id/test', 'admin', (c) => CN.pingWebhook(c.id));
+add('GET', '/deliveries', 'manager', (c) => CN.deliveries(c.query));
+add('POST', '/deliveries/:id/retry', 'manager', (c) => CN.retry(c.id));
+
+// ---- exports (MVP item 17). Your data is yours.
+add('GET', '/export/signings.csv', 'manager', (c) => EX.signingsCsv(c.who));
+add('GET', '/export/full.json', 'admin', (c) => EX.fullJson(c.who));
+
 // ---- the customer sign page (public, by link token, rate limited per token and per address)
 add('GET', '/sign/:token', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.openForCustomer(c.params.token, c.query.visit, c.client); });
 add('POST', '/sign/:token/events', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.customerEvent(c.params.token, c.body, c.client); });
-add('POST', '/sign/:token/complete', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.complete(c.params.token, c.body, c.client); });
+add('POST', '/sign/:token/complete', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.complete(c.params.token, c.body, c.client, c.origin); });
+// Offline signing on a kiosk tablet (MVP item 12): the steps kept on the tablet, sent in one sync.
+add('POST', '/sign/:token/sync', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.syncOffline(c.params.token, c.body, c.client, c.origin); });
 add('GET', '/sign/:token/pdf', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.customerPdf(c.params.token, c.client); });
 
 // ---- the public verify page (MVP item 11): no personal data, the same answer shape for any
@@ -126,6 +153,9 @@ add('POST', '/verify/:code/check', 'public', (c) => V.checkPdf(c.params.code, c.
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers });
 // A handler that returns { pdf, filename } gets a file download instead of JSON.
 function fileOrJson(out, headers) {
+  if (out && typeof out.file === 'string' && out.filename && out.type) {
+    return new Response(out.file, { status: 200, headers: { ...headers, 'Content-Type': out.type, 'Content-Disposition': `attachment; filename="${out.filename.replace(/[^A-Za-z0-9._-]/g, '')}"` } });
+  }
   if (out && out.pdf instanceof Uint8Array) {
     return new Response(out.pdf, { status: 200, headers: { ...headers, 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${out.filename.replace(/[^A-Za-z0-9._-]/g, '')}"`, 'Content-Length': String(out.pdf.length) } });
   }

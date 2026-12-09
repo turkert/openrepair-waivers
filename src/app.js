@@ -64,6 +64,9 @@ async function handle(request, serveAsset, ip = '') {
     res = Response.json(supplier.placementData());
   } else if (path === '/api/supplier') {
     res = Response.json({ error: 'The parts supplier is built in and cannot be changed.' }, { status: 405, headers: { Allow: 'GET' } });
+  } else if (path === '/mcp') {
+    // The MCP server for ChatGPT, Claude and other MCP clients (MVP item 15). API key only.
+    res = await require('./mcp').handleMcp(request, ip);
   } else if (path.startsWith('/api/')) {
     res = await handleApi(request, path.slice(4), ip);
   } else if (/^\/s\/[^/]+$/.test(path) && ['GET', 'HEAD'].includes(request.method)) {

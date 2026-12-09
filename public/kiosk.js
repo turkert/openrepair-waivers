@@ -68,6 +68,7 @@
     if (r.status === 401) return notKiosk(info.wording.revoked);
     if (!r.ok) { banner.textContent = info.wording.offline; banner.hidden = false; timer = setTimeout(poll, info.poll_ms); return; }
     banner.hidden = true;
+    if (queued().length) await syncQueue();
     if (r.data.token) { location.replace('/s/' + encodeURIComponent(r.data.token)); return; }
     timer = setTimeout(poll, info.poll_ms);
   }
@@ -115,6 +116,35 @@
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { stayAwake(); if (info && !leaving) poll(); } });
 
+  // Offline signing (MVP item 12): signings finished while the tablet had no connection wait in
+  // this browser's storage until they are sent. Each one is removed only once the app has it.
+  const QUEUE = 'orw-offline-queue';
+  function queued() { try { return JSON.parse(localStorage.getItem(QUEUE) || '[]'); } catch (e) { return []; } }
+  let syncing = false;
+  async function syncQueue() {
+    if (syncing) return;
+    syncing = true;
+    try {
+      const items = queued();
+      for (const item of items) {
+        let res = null;
+        try {
+          res = await fetch('/api/sign/' + encodeURIComponent(item.token) + '/sync', { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify(item.body) });
+        } catch (e) { break; } // still offline
+        if (res.ok) {
+          const left = queued().filter((x) => x.body.sync_id !== item.body.sync_id);
+          try { localStorage.setItem(QUEUE, JSON.stringify(left)); } catch (e) { /* kept */ }
+        }
+      }
+    } finally { syncing = false; }
+    const n = queued().length;
+    if (n) { banner.textContent = n === 1 ? 'One signing is waiting on this tablet and will be sent when the connection is back.' : n + ' signings are waiting on this tablet and will be sent when the connection is back.'; banner.hidden = false; }
+  }
+  window.addEventListener('online', syncQueue);
+
+  // Keep the kiosk files on the tablet, so the screens still open without a connection.
+  if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}); } catch (e) { /* not available */ } }
+
   async function start() {
     if (!key) return notKiosk('This tablet is not a kiosk. A manager can start kiosk mode from the staff app, on the Kiosk screen.');
     const r = await api('GET', '/me');
@@ -124,6 +154,7 @@
     info = r.data;
     idle();
     stayAwake();
+    await syncQueue();
     poll();
   }
   start();

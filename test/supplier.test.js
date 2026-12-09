@@ -99,7 +99,7 @@ test('4. there is no way to change, hide or add a supplier', async () => {
 
 test('5. customer facing pages carry no supplier name or link', () => {
   // Customer pages (sign, kiosk, verify) arrive in later MVP items; each one is added here.
-  const customerPages = ['public/sign.html', 'public/sign.js', 'public/sign.css', 'public/kiosk.html', 'public/kiosk.js', 'public/kiosk.css', 'public/qr.js', 'src/kiosks.js', 'src/pdf.js', 'src/pdf-fonts.js', 'src/verify.js', 'public/verify.js', 'public/verify.css'].map((p) => path.join(ROOT, p)).filter((p) => fs.existsSync(p));
+  const customerPages = ['public/sign.html', 'public/sign.js', 'public/sign.css', 'public/kiosk.html', 'public/kiosk.js', 'public/kiosk.css', 'public/qr.js', 'src/kiosks.js', 'src/pdf.js', 'src/pdf-fonts.js', 'src/verify.js', 'public/verify.js', 'public/verify.css', 'public/sw.js'].map((p) => path.join(ROOT, p)).filter((p) => fs.existsSync(p));
   // The kiosk, PDF and verify files (MVP items 9 to 11) must exist, so this check cannot pass by them going missing.
   for (const f of ['public/kiosk.html', 'public/kiosk.js', 'public/kiosk.css', 'public/qr.js', 'src/kiosks.js', 'src/pdf.js', 'src/verify.js', 'public/verify.js', 'public/verify.css']) assert.ok(fs.existsSync(path.join(ROOT, f)), f);
   for (const p of customerPages) assert.doesNotMatch(fs.readFileSync(p, 'utf8'), /parts4cells|p4c/i, p);

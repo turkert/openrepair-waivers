@@ -94,3 +94,7 @@ footer p { margin: 0 0 4px; }
   .top, nav, .no-print, #supplier-panel, .skip { display: none !important; }
   .qr { width: 60mm; }
 }
+
+/* Settings (0.1.0): one option per line in a fieldset, tabs wrap on small screens. */
+fieldset .check { display: flex; gap: .5rem; align-items: center; margin: .3rem 0; }
+.tabs { flex-wrap: wrap; gap: .5rem; }

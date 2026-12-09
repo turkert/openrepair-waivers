@@ -66,6 +66,25 @@
   }
 
   function show(...nodes) { main.replaceChildren(...nodes); window.scrollTo(0, 0); }
+
+  // ---- offline signing on a kiosk tablet (MVP item 12). When the connection drops after the
+  // document is on screen, the steps are kept on the tablet with its own clock times, and the kiosk
+  // screen sends them in one sync when the connection is back. Never on a customer's own phone.
+  const OFFLINE_KEY = 'orw-offline-queue';
+  const offline = { consent_at: null, marks: {} };
+  const canGoOffline = () => onKiosk && state && state.document;
+  const noConnection = (r) => r.status === 0;
+  function newSyncId() {
+    const b = new Uint8Array(18);
+    crypto.getRandomValues(b);
+    return btoa(String.fromCharCode.apply(null, b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function keepOffline(body) {
+    let q = [];
+    try { q = JSON.parse(localStorage.getItem(OFFLINE_KEY) || '[]'); } catch (e) { q = []; }
+    q.push({ token, body, kept_at: new Date().toISOString() });
+    localStorage.setItem(OFFLINE_KEY, JSON.stringify(q));
+  }
   function errorBox() { return el('p', { class: 'error', role: 'alert' }); }
 
   function showGone(message) {
@@ -100,6 +119,7 @@
           const r = await api('POST', '/events', { type: 'consent.accepted', agree: true });
           if (!r.ok) { if (r.status === 410) return showGone(r.data.error); err.textContent = r.data.error; return; }
           state = r.data;
+          offline.consent_at = new Date().toISOString();
           renderDocument();
         } }),
         el('button', { type: 'button', class: 'secondary', text: c.paper_button, onclick: async () => {
@@ -187,7 +207,9 @@
           box.addEventListener('change', async () => {
             if (!box.checked) return;
             box.disabled = true;
+            const at = new Date().toISOString();
             const r = await api('POST', '/events', { type: 'clause.marked', clause: b.id });
+            if (noConnection(r) && canGoOffline()) { offline.marks[b.id] = { clause: b.id, at }; marks[b.id] = 'ticked'; item.classList.add('marked'); return; }
             if (!r.ok) { box.checked = false; box.disabled = false; if (r.status === 410) return showGone(r.data.error); err.textContent = r.data.error; return; }
             marks[b.id] = 'ticked'; item.classList.add('marked');
           });
@@ -196,7 +218,12 @@
           const id = 'i-' + b.id;
           const input = el('input', { id, maxlength: 6, autocomplete: 'off', value: marks[b.id] || '', disabled: !!marks[b.id] });
           const add = el('button', { type: 'button', class: 'secondary', text: 'Add initials', disabled: !!marks[b.id], onclick: async () => {
+            const at = new Date().toISOString();
             const r = await api('POST', '/events', { type: 'clause.marked', clause: b.id, initials: input.value });
+            if (noConnection(r) && canGoOffline() && /^\p{L}[\p{L}\p{M}. '-]{0,5}$/u.test(input.value.trim())) {
+              offline.marks[b.id] = { clause: b.id, initials: input.value.trim(), at };
+              marks[b.id] = input.value; input.disabled = true; add.disabled = true; item.classList.add('marked'); return;
+            }
             if (!r.ok) { if (r.status === 410) return showGone(r.data.error); err.textContent = r.data.error; input.focus(); return; }
             marks[b.id] = input.value; input.disabled = true; add.disabled = true; item.classList.add('marked');
           } });
@@ -232,8 +259,19 @@
       Object.entries(customer).forEach(([id, input]) => { if (input.value !== '') fields[id] = input.value; });
       const signature = method === 'drawn' ? pad.value() : { method: 'typed', text: typedText.value, confirmed: typedBox.checked, confirm_label: w.typed_confirm };
       signButton.disabled = true;
-      const r = await api('POST', '/complete', { fields, typed_name: nameInput.value, signature, button_label: w.sign_button });
+      const payload = { fields, typed_name: nameInput.value, signature, button_label: w.sign_button };
+      const r = Object.keys(offline.marks).length ? { ok: false, status: 0, data: {} } : await api('POST', '/complete', payload);
       signButton.disabled = false;
+      if (noConnection(r) && canGoOffline()) {
+        // Required points not marked yet are checked here the same way the app checks them.
+        const missing = d.blocks.filter((b) => b.type === 'clause' && b.required && b.ack !== 'none' && !marks[b.id]);
+        if (missing.length) { err.textContent = w.clause_not_marked; return; }
+        if (!nameInput.value.trim() && sigBlock && sigBlock.typed_name_required) { err.textContent = 'Your full name is missing'; nameInput.focus(); return; }
+        try {
+          keepOffline({ ...payload, sync_id: newSyncId(), version_hash: d.version_hash, consent_at: offline.consent_at || new Date().toISOString(), marks: Object.values(offline.marks), signed_at: new Date().toISOString() });
+        } catch (e) { err.textContent = 'This tablet could not keep the signing. Please ask a member of staff.'; return; }
+        return renderOfflineDone();
+      }
       if (!r.ok) { if (r.status === 410) return showGone(r.data.error); err.textContent = r.data.error; return; }
       renderDone(r.data);
     } });
@@ -249,6 +287,16 @@
     );
     show(...parts.filter(Boolean));
     pad.size();
+  }
+
+  function renderOfflineDone() {
+    try { sessionStorage.removeItem(KEY); } catch (e) { /* private mode */ }
+    show(
+      el('h1', { text: 'Thank you, you have signed' }),
+      el('p', { text: 'This tablet has no internet connection right now, so your signed document is kept on it and will be sent to the shop as soon as the connection is back.' }),
+      el('p', { class: 'muted', text: 'Ask a member of staff if you would like your copy.' }),
+    );
+    backToKiosk(20000);
   }
 
   function renderDone(done) {

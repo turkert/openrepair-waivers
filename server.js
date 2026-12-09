@@ -54,12 +54,24 @@ const server = http.createServer(async (req, res) => {
     const response = await handle(new Request(url, { method: req.method, headers, body }), serveAsset, ip);
     res.writeHead(response.status, Object.fromEntries(response.headers));
     res.end(Buffer.from(await response.arrayBuffer()));
+    sendDue();
   } catch (e) {
     console.error(e);
     if (!res.headersSent) res.writeHead(500);
     res.end('Server error');
   }
 });
+
+// Connectors (webhooks, email copies, OpenRepairPOS notes): send what is due right after a response,
+// and check every 30 seconds. Never blocks a response.
+const connectors = require('./src/connectors');
+const { now } = require('./src/clock');
+function sendDue() {
+  let due = null;
+  try { due = connectors.nextDue(); } catch { due = null; }
+  if (due && Date.parse(due) <= now()) setImmediate(() => { connectors.runDue().catch(() => {}); });
+}
+setInterval(sendDue, 30e3).unref();
 
 const PORT = Number(process.env.PORT || 3000);
 if (require.main === module) {

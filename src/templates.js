@@ -200,6 +200,7 @@ function insertVersion(template, { blocks, language, editor_note }, who) {
     template.id, version, lang, body, hash, note, actor, iso());
   run('UPDATE templates SET active_version = ?, language = ? WHERE id = ?', version, lang, template.id);
   audit.append('template.published', { who, data: { template: template.slug, version, hash, language: lang } });
+  require('./connectors').emit('template.published', { extra: { template: { slug: template.slug, name: template.name, version, version_hash: hash } } });
   return { version, hash };
 }
 

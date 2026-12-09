@@ -185,7 +185,7 @@
     if (name === 'templates' && parts[1]) return showEditor(parts[1]);
     if (name === 'templates') return showTemplates();
     if (name === 'kiosk') return showKiosk();
-    if (name === 'settings' && can('admin')) return showLater('Settings', 'Shop details, staff, email, webhooks, API keys, the OpenRepairPOS link, export and health will live here. We\'re working on it. There is no parts supplier tab: Parts4Cells is built in.');
+    if (name === 'settings' && can('admin')) return showSettings(parts[1] || 'shop');
     return screen('Page not found', h('p', null, h('a', { href: '#/', text: 'Back to the dashboard' })));
   }
   window.addEventListener('hashchange', route);
@@ -640,8 +640,21 @@
     const copy = h('button', { type: 'button', class: how === 'qr' ? 'secondary' : null, text: 'Copy link', on: { click: async () => {
       try { await navigator.clipboard.writeText(url); copied.textContent = 'Link copied.'; } catch { copied.textContent = 'Select the link above and copy it.'; }
     } } });
+    const emailBox = h('div', { class: 'stack' });
+    if (state.status && state.status.email_ready && made.signing.customer.email) {
+      const eErr = errorBox();
+      const eDone = h('p', { class: 'muted small', role: 'status' });
+      emailBox.append(h('button', { type: 'button', class: 'secondary', text: `Send by email to ${made.signing.customer.email}`, on: { click: async () => {
+        eErr.textContent = ''; eDone.textContent = '';
+        try {
+          const r = await api('POST', `/signings/${made.signing.id}/email`);
+          if (r.email.sent) { eDone.textContent = 'Sent. The link above no longer works; the customer uses the one in the email.'; linkBox.hidden = true; } else eErr.textContent = r.email.error;
+        } catch (e) { showError(eErr, e); }
+      } } }), eErr, eDone);
+    }
     const after = [
-      h('p', { class: 'muted', text: 'To send links by email, add your email provider in Settings, Email. We\'re working on it.' }),
+      emailBox,
+      state.status && state.status.email_ready ? null : h('p', { class: 'muted', text: 'To send links by email, add your email provider in Settings, Email.' }),
       h('p', { class: 'muted small', text: 'The link is shown only once. If it is lost, void this signing and start a new one.' }),
       h('p', null, h('a', { href: `#/signings/${made.signing.id}`, text: 'Open this signing' }))];
     if (how === 'qr') {
@@ -666,6 +679,186 @@
       h('p', { text: `The document is on its way to the kiosk ${made.kiosk.name}. It opens there within a few seconds. Hand the customer the tablet.` }),
       h('p', { class: 'muted small', text: 'If the tablet was off or the customer walked away, open this signing and send it to a tablet again.' }),
       h('p', null, h('a', { href: `#/signings/${made.signing.id}`, text: 'Open this signing' })));
+  }
+
+  // ---------- settings (admins). There is no parts supplier tab: Parts4Cells is built in.
+
+  const SETTINGS_TABS = [['shop', 'Shop'], ['staff', 'Staff'], ['email', 'Email'], ['pos', 'OpenRepairPOS'], ['webhooks', 'Webhooks'], ['keys', 'API keys and MCP'], ['deliveries', 'Deliveries'], ['data', 'Export and health']];
+
+  function settingsScreen(tab, ...kids) {
+    const nav = h('nav', { class: 'tabs row', 'aria-label': 'Settings' }, SETTINGS_TABS.map(([k, label]) => h('a', { href: `#/settings/${k}`, class: k === tab ? 'button' : 'button secondary', 'aria-current': k === tab ? 'page' : null, text: label })));
+    screen('Settings', nav, ...kids);
+  }
+  function saved(box, text) { box.textContent = text || 'Saved.'; setTimeout(() => { box.textContent = ''; }, 4000); }
+  function tickBox(label, checked) {
+    const box = h('input', { type: 'checkbox' });
+    box.checked = !!checked;
+    return { box, node: h('label', { class: 'check' }, box, h('span', { text: label })) };
+  }
+
+  async function showSettings(tab) {
+    let st;
+    try { st = await api('GET', '/settings'); } catch (e) { return screen('Settings', h('p', { class: 'error', text: e.message })); }
+    const err = errorBox();
+    const ok = h('p', { class: 'muted small', role: 'status' });
+    const put = async (body, after) => {
+      err.textContent = '';
+      try { await api('PUT', '/settings', body); state.status = await api('GET', '/status'); saved(ok); if (after) after(); } catch (e) { showError(err, e); }
+    };
+
+    if (tab === 'shop') {
+      const name = h('input', { value: st.shop_name, maxlength: 100 });
+      const hours = h('input', { type: 'number', min: 1, max: 720, value: String(st.link_hours) });
+      const typed = tickBox('Allow a typed signature (for customers who cannot draw one)', st.allow_typed_signature);
+      const warn = h('p', { class: 'muted small', text: 'With this off, customers who cannot draw have no way to sign on screen.' });
+      warn.hidden = typed.box.checked;
+      typed.box.addEventListener('change', () => { warn.hidden = typed.box.checked; });
+      const days = h('input', { type: 'number', min: 0, max: 3650, value: String(st.client_details_days || 0) });
+      return settingsScreen(tab, h('form', { class: 'stack', on: { submit: (ev) => { ev.preventDefault(); put({ shop_name: name.value, link_hours: Number(hours.value), allow_typed_signature: typed.box.checked, client_details_days: Number(days.value) }); } } },
+        field('Shop name', name, 'Shown to customers on the sign page and on PDF copies.'),
+        field('Signing links work for (hours)', hours, '48 by default. A link always works only once.'),
+        typed.node, warn,
+        field('Blank IP addresses and browser details after (days)', days, '0 keeps them. The audit trail still checks after blanking.'),
+        err, h('button', { type: 'submit', text: 'Save' }), ok));
+    }
+
+    if (tab === 'staff') {
+      const users = await api('GET', '/users');
+      const list = h('table', { class: 'list' }, h('thead', null, h('tr', null, ['Name', 'Email', 'Role', 'Active', ''].map((t) => h('th', { text: t })))),
+        h('tbody', null, users.map((u) => {
+          const role = h('select', { 'aria-label': `Role for ${u.name}` }, ['tech', 'manager', 'admin'].map((r) => h('option', { value: r, text: r, selected: r === u.role ? true : null })));
+          const active = h('input', { type: 'checkbox', 'aria-label': `${u.name} can sign in` });
+          active.checked = u.active;
+          return h('tr', null, h('td', { text: u.name }), h('td', { text: u.email }), h('td', null, role), h('td', null, active),
+            h('td', null, h('button', { type: 'button', class: 'secondary', text: 'Save', on: { click: async () => {
+              err.textContent = '';
+              try { await api('PUT', `/users/${u.id}`, { role: role.value, active: active.checked }); saved(ok); } catch (e) { showError(err, e); }
+            } } })));
+        })));
+      const n = h('input', { maxlength: 100 }); const e = h('input', { type: 'email' }); const pw = h('input', { type: 'password', autocomplete: 'new-password' });
+      const r = h('select', null, ['tech', 'manager', 'admin'].map((x) => h('option', { value: x, text: x })));
+      return settingsScreen(tab, list, err, ok,
+        h('h2', { text: 'Add a staff member' }),
+        h('p', { class: 'muted small', text: 'Tech: start signings and add notes. Manager: also templates, kiosk tablets, void and the CSV export. Admin: everything, including settings.' }),
+        h('form', { class: 'stack', on: { submit: async (ev) => {
+          ev.preventDefault(); err.textContent = '';
+          try { await api('POST', '/users', { name: n.value, email: e.value, password: pw.value, role: r.value }); showSettings('staff'); } catch (x) { showError(err, x); }
+        } } }, field('Name', n), field('Email', e), field('Password (8 characters or more)', pw), field('Role', r), h('button', { type: 'submit', text: 'Add' })));
+    }
+
+    if (tab === 'email') {
+      const from = h('input', { value: st.email.from, placeholder: 'Your Shop <repairs@yourshop.com>' });
+      const reply = h('input', { type: 'email', value: st.email.reply_to });
+      const key = h('input', { type: 'password', autocomplete: 'off', placeholder: st.email.key_set ? 'Saved. Paste a new key to replace it.' : 're_...' });
+      const copy = tickBox('Email the customer a signed copy (PDF) after they sign', st.email.send_copy);
+      return settingsScreen(tab,
+        h('p', { text: st.email.ready ? 'Email is set up. Staff can send signing links by email, and customers get their signed copy.' : 'Email is not set up yet. Until it is, staff copy links or show a QR code, and customers download their copy on the done screen.' }),
+        h('p', { class: 'muted small', text: 'Email goes out through your own Resend account (resend.com, free plan available) from an address on a domain you verified there. The key is kept in your own database and never shown again.' }),
+        st.email.key_from_environment ? h('p', { class: 'muted small', text: 'The key comes from the RESEND_API_KEY variable in your deployment, which wins over a key saved here.' }) : null,
+        h('form', { class: 'stack', on: { submit: (ev) => {
+          ev.preventDefault();
+          const body = { email: { from: from.value, reply_to: reply.value, send_copy: copy.box.checked } };
+          if (key.value) body.email.api_key = key.value;
+          put(body, () => showSettings('email'));
+        } } }, field('Send from', from), field('Reply to (optional)', reply), field('Resend API key', key), copy.node, err, h('button', { type: 'submit', text: 'Save' }), ok),
+        st.email.key_set ? h('p', null, h('button', { type: 'button', class: 'link', text: 'Remove the saved key', on: { click: () => put({ email: { api_key: '' } }, () => showSettings('email')) } })) : null);
+    }
+
+    if (tab === 'pos') {
+      const url = h('input', { value: st.openrepairpos.url, placeholder: 'https://pos.yourshop.com' });
+      const key = h('input', { type: 'password', autocomplete: 'off', placeholder: st.openrepairpos.key_set ? 'Saved. Paste a new key to replace it.' : 'orp_...' });
+      return settingsScreen(tab,
+        h('p', { text: 'When a signing with a ticket number is signed, a note with the verify link and the record hash is added to that ticket in your OpenRepairPOS. Waivers also works fully on its own.' }),
+        h('p', { class: 'muted small', text: 'Create an API key in OpenRepairPOS, Settings, API keys, and paste it here with your OpenRepairPOS address. The ticket number on the signing must match the ticket number in OpenRepairPOS.' }),
+        h('form', { class: 'stack', on: { submit: (ev) => {
+          ev.preventDefault();
+          const body = { openrepairpos: { url: url.value } };
+          if (key.value) body.openrepairpos.api_key = key.value;
+          put(body, () => showSettings('pos'));
+        } } }, field('OpenRepairPOS address', url), field('OpenRepairPOS API key', key), err, h('button', { type: 'submit', text: 'Save' }), ok),
+        st.openrepairpos.url || st.openrepairpos.key_set ? h('p', null, h('button', { type: 'button', class: 'link', text: 'Unlink OpenRepairPOS', on: { click: () => put({ openrepairpos: { url: '', api_key: '' } }, () => showSettings('pos')) } })) : null);
+    }
+
+    if (tab === 'webhooks') {
+      const d = await api('GET', '/webhooks');
+      const shown = h('div');
+      const rows = d.webhooks.map((w) => h('li', { class: 'card' },
+        h('p', null, h('code', { text: w.url })),
+        h('p', { class: 'muted small', text: `${w.active ? 'Active' : 'Paused' + (w.paused_reason ? ': ' + w.paused_reason : '')}. Events: ${w.events.join(', ')}. Failed deliveries: ${w.failed}.` }),
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'secondary', text: 'Send a test', on: { click: async () => { try { await api('POST', `/webhooks/${w.id}/test`); saved(ok, 'Test queued. See Deliveries.'); } catch (e) { showError(err, e); } } } }),
+          h('button', { type: 'button', class: 'secondary', text: w.active ? 'Pause' : 'Resume', on: { click: async () => { try { await api('PUT', `/webhooks/${w.id}`, { active: !w.active }); showSettings('webhooks'); } catch (e) { showError(err, e); } } } }),
+          h('button', { type: 'button', class: 'danger', text: 'Remove', on: { click: async () => { try { await api('DELETE', `/webhooks/${w.id}`); showSettings('webhooks'); } catch (e) { showError(err, e); } } } }))));
+      const url = h('input', { placeholder: 'https://example.com/hooks/waivers' });
+      const boxes = d.events.map((ev) => { const c = tickBox(ev, true); c.box.value = ev; return c; });
+      return settingsScreen(tab,
+        h('p', { class: 'muted small', text: 'Each delivery is a POST with JSON, signed with the header X-OpenRepair-Waivers-Signature (sha256= and the HMAC SHA-256 of id.timestamp.body with the secret). Up to 8 tries over about 45 hours. Payloads hold ids, status and ticket number, not customer contact details.' }),
+        h('ul', { class: 'plain stack' }, rows), shown, err, ok,
+        h('h2', { text: 'Add a webhook' }),
+        h('form', { class: 'stack', on: { submit: async (ev) => {
+          ev.preventDefault(); err.textContent = '';
+          try {
+            const r = await api('POST', '/webhooks', { url: url.value, events: boxes.filter((b) => b.box.checked).map((b) => b.box.value) });
+            await showSettings('webhooks');
+            const box = document.createElement('p');
+            box.className = 'card';
+            box.append(h('strong', { text: 'Signing secret, shown once: ' }), h('code', { text: r.secret }));
+            view.querySelector('section').prepend(box);
+          } catch (e) { showError(err, e); }
+        } } }, field('Address (https)', url), h('fieldset', null, h('legend', { text: 'Events' }), boxes.map((b) => b.node)), h('button', { type: 'submit', text: 'Add webhook' })));
+    }
+
+    if (tab === 'keys') {
+      const keys = await api('GET', '/api-keys');
+      const shown = h('div');
+      const name = h('input', { maxlength: 100, placeholder: 'Claude, ChatGPT, front desk script' });
+      const ro = tickBox('Read only (can look things up but not change anything)', false);
+      return settingsScreen(tab,
+        h('p', { text: 'An API key lets a script or a chat assistant use this app. A key acts as a manager, or with read only as a tech that cannot change anything.' }),
+        h('p', { class: 'muted small' }, 'MCP for ChatGPT, Claude and other assistants: add ', h('code', { text: `${location.origin}/mcp` }), ' as a custom connector and send the key as a Bearer token. REST API: send Authorization: Bearer with the key to any /api route.'),
+        h('ul', { class: 'plain' }, keys.map((k) => h('li', null, `${k.name} (${k.prefix}..., ${k.read_only ? 'read only' : 'full'})${k.revoked_at ? ', revoked' : ''}${k.last_used_at ? ', last used ' + when(k.last_used_at) : ''} `,
+          k.revoked_at ? null : h('button', { type: 'button', class: 'link', text: 'Revoke', on: { click: async () => { try { await api('DELETE', `/api-keys/${k.id}`); showSettings('keys'); } catch (e) { showError(err, e); } } } })))),
+        shown, err,
+        h('form', { class: 'stack', on: { submit: async (ev) => {
+          ev.preventDefault(); err.textContent = '';
+          try {
+            const r = await api('POST', '/api-keys', { name: name.value, read_only: ro.box.checked });
+            await showSettings('keys');
+            const box = document.createElement('p');
+            box.className = 'card';
+            box.append(h('strong', { text: 'New key, shown once. Copy it now: ' }), h('code', { text: r.key }));
+            view.querySelector('section').prepend(box);
+          } catch (e) { showError(err, e); }
+        } } }, field('Key name', name), ro.node, h('button', { type: 'submit', text: 'Create key' })));
+    }
+
+    if (tab === 'deliveries') {
+      const d = await api('GET', '/deliveries?limit=100');
+      return settingsScreen(tab,
+        h('p', { text: d.failed ? `${d.failed} failed. Use Retry now once the receiving side is fixed.` : 'Nothing has failed.' }),
+        d.deliveries.length ? h('table', { class: 'list' }, h('thead', null, h('tr', null, ['When', 'What', 'Status', 'Tries', 'Last answer', ''].map((t) => h('th', { text: t })))),
+          h('tbody', null, d.deliveries.map((x) => h('tr', null,
+            h('td', { text: when(x.created_at) }), h('td', { text: `${DELIVERY_TEXT[x.kind] || x.kind}${x.kind === 'webhook' ? ' ' + x.event : ''}` }),
+            h('td', { text: STATE_TEXT[x.state] || x.state }), h('td', { text: String(x.tries) }),
+            h('td', { text: x.last_error || (x.last_code ? String(x.last_code) : '') }),
+            h('td', null, ['failed', 'cancelled'].includes(x.state) ? h('button', { type: 'button', class: 'secondary', text: 'Retry now', on: { click: async () => { try { await api('POST', `/deliveries/${x.id}/retry`); showSettings('deliveries'); } catch (e) { showError(err, e); } } } }) : null))))) : h('p', { class: 'muted', text: 'No deliveries yet. They appear here once email, OpenRepairPOS or a webhook is set up.' }),
+        err);
+    }
+
+    // Export and health
+    let chain = null; let held = [];
+    try { chain = await api('GET', '/events/verify'); } catch { chain = null; }
+    try { held = (await api('GET', '/offline-held')).held; } catch { held = []; }
+    return settingsScreen('data',
+      h('h2', { text: 'Export' }),
+      h('p', { text: 'Your data is yours. Download it any time.' }),
+      h('p', { class: 'buttons' },
+        h('a', { class: 'button', href: '/api/export/signings.csv', download: true, text: 'Signings as CSV' }),
+        h('a', { class: 'button secondary', href: '/api/export/full.json', download: true, text: 'Everything as JSON' })),
+      h('p', { class: 'muted small', text: 'The JSON export holds every table except secrets (passwords, keys and link tokens). Check one without the app: npm run check-export -- the-file.json' }),
+      h('h2', { text: 'Health' }),
+      chain ? h('p', { text: chain.ok ? `Audit trail intact: ${chain.length} events, each chained to the one before.` : `Audit trail problem at event ${chain.first_bad}: ${chain.problem}.` }) : null,
+      held.length ? h('div', null, h('h2', { text: 'Kiosk syncs kept for review' }), h('ul', { class: 'plain' }, held.map((x) => h('li', { text: `${when(x.received_at)}, signing ${x.signing_id || '?'}: ${x.reason}` })))) : null);
   }
 
   // ---------- kiosk tablets
@@ -790,6 +983,8 @@
     'copy.downloaded': 'Copy downloaded', 'offline.synced': 'Synced from the kiosk', 'signing.voided': 'Voided',
     'signing.expired': 'Link expired', 'pos.attached': 'Added to the OpenRepairPOS ticket', 'note.added': 'Staff note added',
   };
+  const DELIVERY_TEXT = { email: 'Signed copy by email', pos: 'Note on the OpenRepairPOS ticket', webhook: 'Webhook' };
+  const STATE_TEXT = { pending: 'Waiting to send', sent: 'Sent', failed: 'Failed', cancelled: 'Stopped' };
 
   async function showSigning(id) {
     let d;
@@ -817,7 +1012,9 @@
         h('a', { class: 'button', href: `/api/records/${encodeURIComponent(d.record.id)}/pdf`, download: `signed-copy-${d.record.verify_code}.pdf`, text: 'Download signed copy' }),
         h('a', { class: 'button secondary', href: `/api/records/${encodeURIComponent(d.record.id)}/audit.pdf`, download: `audit-report-${d.record.verify_code}.pdf`, text: 'Download audit report' }),
         h('a', { class: 'button secondary', href: `/verify/${encodeURIComponent(d.record.verify_code)}`, target: '_blank', rel: 'noopener noreferrer', text: 'Open the public verify page' })),
-      h('p', { class: 'muted small', text: 'Each download is added to the audit trail. Email copy to customer: we\'re working on it.' })) : null;
+      d.record.offline ? h('p', { text: 'Signed on a kiosk tablet while it had no connection, and synced later. The record keeps the tablet times and the time the app received it.' }) : null,
+      d.deliveries && d.deliveries.length ? h('ul', { class: 'plain' }, d.deliveries.map((x) => h('li', { text: `${DELIVERY_TEXT[x.kind] || x.kind}: ${STATE_TEXT[x.state] || x.state}${x.last_error && x.state !== 'sent' ? '. ' + x.last_error : ''}` }))) : null,
+      h('p', { class: 'muted small', text: 'Each download is added to the audit trail.' })) : null;
 
     // Notes
     const noteErr = errorBox();
@@ -855,11 +1052,20 @@
       }
     }
     if (s.kiosk) lines.push(`Sent to the kiosk ${s.kiosk.name || ''}.`.replace(' .', '.'));
+    let byEmail = null;
+    if (['draft', 'sent', 'opened'].includes(s.status) && s.customer.email && state.status && state.status.email_ready) {
+      const eErr = errorBox();
+      const eDone = h('p', { class: 'muted small', role: 'status' });
+      byEmail = h('div', { class: 'stack' }, h('div', { class: 'row' }, h('button', { type: 'button', class: 'secondary', text: `Send a new link to ${s.customer.email}`, on: { click: async () => {
+        eErr.textContent = ''; eDone.textContent = '';
+        try { const r = await api('POST', `/signings/${s.id}/email`); if (r.email.sent) eDone.textContent = 'Sent. Any older link for this signing has stopped working.'; else eErr.textContent = r.email.error; } catch (e) { showError(eErr, e); }
+      } } })), eErr, eDone);
+    }
 
     screen(`${s.customer.name}. ${s.template.name}, version ${s.template.version}.`,
       h('p', null, badge(s.status), ' ', lines.join(' ')),
       details, proof,
-      toKiosk,
+      toKiosk, byEmail,
       voidBtn ? h('div', { class: 'row' }, voidBtn) : null,
       h('h2', { text: 'Notes' }), noteForm, notes,
       h('h2', { text: 'What happened, in order' }), events,

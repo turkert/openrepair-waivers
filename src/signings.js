@@ -23,13 +23,14 @@ const supplier = require('./supplier');
 const K = require('./kiosks');
 const QR = require('../public/qr');
 const PDF = require('./pdf');
+const CN = require('./connectors');
 
 const RECORD_FORMAT = 'openrepair-waivers-record';
 const RECORD_FORMAT_VERSION = 1;
 const DEFAULT_LINK_HOURS = 48;
 const CHANNELS = ['link', 'qr', 'kiosk'];
-// How a signing left draft. 'email' arrives with the email connector (MVP item 13).
-const SENT_VIA = ['link_copied', 'qr_shown', 'kiosk'];
+// How a signing left draft. 'email' is the email connector (MVP item 13).
+const SENT_VIA = ['link_copied', 'qr_shown', 'kiosk', 'email'];
 const DEFAULT_VIA = { link: 'link_copied', qr: 'qr_shown', kiosk: 'kiosk' };
 const LIVE = ['sent', 'opened'];
 
@@ -200,6 +201,7 @@ function sendInternal(s, via, who, kiosk = null) {
   const data = { via, expires_at: expires };
   if (kiosk) { data.kiosk_id = kiosk.id; K.queue(s.id, kiosk.id); }
   audit.append('signing.sent', { who, signing_id: s.id, data });
+  CN.emit('signing.sent', { signing: findSigning(s.id), extra: { via } });
   return { token, expires_at: expires };
 }
 
@@ -245,6 +247,7 @@ function createSigning(body, who, origin) {
     const id = Number(r.lastInsertRowid);
     search.indexSigning(findSigning(id));
     audit.append('signing.created', { who, signing_id: id, data: { template: template.slug, version: version.version, version_hash: version.hash, channel } });
+    CN.emit('signing.created', { signing: findSigning(id) });
     if (kiosk) {
       sendInternal(findSigning(id), 'kiosk', who, kiosk);
       return { signing: signingOut(findSigning(id)), link: null, kiosk: kioskOut(kiosk) };
@@ -299,7 +302,10 @@ function renewForKiosk(signingId) {
 function expire(s) {
   return tx(() => {
     const r = run("UPDATE signings SET status = 'expired' WHERE id = ? AND status IN ('sent', 'opened')", s.id);
-    if (r.changes) audit.append('signing.expired', { signing_id: s.id, data: { expires_at: s.expires_at } });
+    if (r.changes) {
+      audit.append('signing.expired', { signing_id: s.id, data: { expires_at: s.expires_at } });
+      CN.emit('signing.expired', { signing: findSigning(s.id) });
+    }
     return r.changes;
   });
 }
@@ -441,12 +447,13 @@ function getSigning(id) {
   const events = audit.list({ signing_id: s.id, limit: 500 }).events.map((e) => ({ seq: e.seq, type: e.type, at: e.at, actor: e.actor, by: actorName(e.actor), data: e.data }));
   const marks = all('SELECT clause_id, mark, at FROM signing_marks WHERE signing_id = ? ORDER BY at, clause_id', s.id);
   const r = s.record_id ? get('SELECT id, verify_code, hash, sealed_at, body FROM records WHERE id = ?', s.record_id) : null;
-  const rec = r ? { id: r.id, verify_code: r.verify_code, hash: r.hash, sealed_at: r.sealed_at, signature_method: JSON.parse(r.body).signature?.method || null } : null;
+  const rec = r ? { id: r.id, verify_code: r.verify_code, hash: r.hash, sealed_at: r.sealed_at, signature_method: JSON.parse(r.body).signature?.method || null, offline: !!JSON.parse(r.body).offline } : null;
   const t = get('SELECT name FROM templates WHERE id = ?', s.template_id);
   const out = signingOut(s);
   out.template.name = t ? t.name : s.template_slug;
   if (s.kiosk_id) out.kiosk = { id: s.kiosk_id, name: K.kioskNames()[s.kiosk_id] || null };
-  return { signing: { ...out, voided_by: s.voided_by ? actorName(s.voided_by) : null }, marks, events, notes: notesOf(s.id), record: rec };
+  const deliveries = all('SELECT id, kind, event, state, tries, last_error, created_at, done_at FROM outbox WHERE signing_id = ? AND kind IN (\'email\', \'pos\') ORDER BY id', s.id);
+  return { signing: { ...out, voided_by: s.voided_by ? actorName(s.voided_by) : null }, marks, events, notes: notesOf(s.id), record: rec, deliveries };
 }
 
 function voidSigning(id, body, who) {
@@ -457,6 +464,7 @@ function voidSigning(id, body, who) {
     run("UPDATE signings SET status = 'voided', voided_at = ?, voided_by = ?, void_reason = ? WHERE id = ?", iso(), audit.actorOf(who), reason, s.id);
     run('DELETE FROM kiosk_queue WHERE signing_id = ?', s.id);
     audit.append('signing.voided', { who, signing_id: s.id, data: { reason, was: s.status } });
+    CN.emit('signing.voided', { signing: findSigning(id) });
     return { signing: signingOut(findSigning(id)) };
   });
 }
@@ -583,6 +591,7 @@ function openForCustomer(token, visit, client) {
     const c = customerWho(client);
     run("UPDATE signings SET visit_id = ?, status = 'opened', opened_at = COALESCE(opened_at, ?) WHERE id = ?", v, iso(), s.id);
     audit.append('document.opened', { ...c, signing_id: s.id, data: {} });
+    if (!s.opened_at) CN.emit('signing.opened', { signing: findSigning(s.id) });
     if (s.consent_at) audit.append('document.shown', { ...c, signing_id: s.id, data: { version_hash: s.version_hash } });
     else audit.append('consent.shown', { ...c, signing_id: s.id, data: { consent_hash: W.consentHash(), consent_version: W.CONSENT.version } });
     return view(findSigning(s.id), v);
@@ -677,7 +686,7 @@ function newCode() {
 }
 
 // The object that is hashed and stored as the sealed record.
-function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, lastEventHash, recordId, code, signedAt }) {
+function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, lastEventHash, recordId, code, signedAt, offline = null }) {
   const staff = JSON.parse(s.staff_values || '{}');
   const fields = {};
   for (const f of blocks.filter((b) => b.type === 'field')) {
@@ -699,30 +708,59 @@ function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, l
     ticket_number: s.ticket_number, channel: s.channel,
     consent: { version: W.CONSENT.version, text: W.CONSENT.body.replace('{{shop.name}}', name), checkbox: W.CONSENT.checkbox, hash: s.consent_hash, accepted_at: s.consent_at },
     created_at: s.created_at, opened_at: s.opened_at, signed_at: signedAt,
-    offline: false, last_event_hash: lastEventHash,
+    offline: !!offline, last_event_hash: lastEventHash,
+    // Only on a record signed offline on a kiosk tablet, so online records keep their exact shape.
+    ...(offline ? { offline_details: offline } : {}),
   };
+}
+
+// Every check of a submit, before anything is written. Throws an AppError when the submit cannot be
+// accepted. marked: the clause ids marked so far (online from signing_marks, offline from the sync).
+function prepareSubmit(s, body, marked) {
+  if (!s.consent_at) throw new AppError('Please agree to sign on screen first.', 409);
+  const blocks = blocksOf(s);
+  blocks.filter((b) => b.type === 'clause').forEach((b, i) => {
+    if (b.required && !marked.has(b.id)) throw new AppError(`Point ${i + 1}: ${W.SIGN.clause_not_marked}`);
+  });
+  const customer = readValues(blocks, body.fields, 'customer', 'customer');
+  const sigBlock = blocks.find((b) => b.type === 'signature');
+  const typedName = cleanText(body.typed_name, 'Your full name', LIMITS.name, { required: sigBlock.typed_name_required });
+  const signature = checkSignature(body.signature);
+  if (body.button_label !== W.SIGN.sign_button) throw new AppError('Please reload the page and sign again.');
+  return { blocks, customer, typedName, signature };
+}
+
+// Seal the record. Runs inside the caller's transaction. offline: details of a kiosk sync.
+function seal(cur, prepared, c, { origin, offline = null } = {}) {
+  const signedAt = iso();
+  const captured = audit.append('signature.captured', { ...c, signing_id: cur.id, data: { method: prepared.signature.method, button_label: W.SIGN.sign_button, ...(offline ? { offline: true } : {}) } });
+  const recordId = `rec_${random.hex(10)}`;
+  const code = newCode();
+  const record = buildRecord(cur, prepared.blocks, {
+    customer: prepared.customer, signature: prepared.signature, typedName: prepared.typedName,
+    buttonLabel: W.SIGN.sign_button, lastEventHash: captured.hash, recordId, code, signedAt, offline,
+  });
+  const body2 = canonical(record);
+  const hash = sha256(body2);
+  run('INSERT INTO records (id, signing_id, verify_code, body, hash, sealed_at) VALUES (?, ?, ?, ?, ?, ?)', recordId, cur.id, code, body2, hash, signedAt);
+  run("UPDATE signings SET status = 'completed', completed_at = ?, record_id = ? WHERE id = ?", signedAt, recordId, cur.id);
+  audit.append('record.sealed', { ...c, signing_id: cur.id, data: { record_id: recordId, record_hash: hash, version_hash: cur.version_hash, verify_code: code } });
+  const done = findSigning(cur.id);
+  CN.emit('signing.completed', { signing: done, extra: { record: { id: recordId, verify_code: code, record_hash: hash } } });
+  CN.afterSeal(done, { id: recordId, verify_code: code, hash }, origin);
+  return { recordId, code, hash };
 }
 
 // POST /api/sign/:token/complete. Every check runs before anything is written: a refused submit
 // writes no event, and counts towards the refused submit limit for that link.
-function complete(token, body, client) {
+function complete(token, body, client, origin) {
   const th = typeof token === 'string' ? tokenHash(token.slice(0, 64)) : 'none';
   limits.check('sign_submit_refused_token', th);
   const s = live(token);
   let prepared;
   try {
-    if (!s.consent_at) throw new AppError('Please agree to sign on screen first.', 409);
-    const blocks = blocksOf(s);
     const marked = new Set(all('SELECT clause_id FROM signing_marks WHERE signing_id = ?', s.id).map((m) => m.clause_id));
-    blocks.filter((b) => b.type === 'clause').forEach((b, i) => {
-      if (b.required && !marked.has(b.id)) throw new AppError(`Point ${i + 1}: ${W.SIGN.clause_not_marked}`);
-    });
-    const customer = readValues(blocks, body.fields, 'customer', 'customer');
-    const sigBlock = blocks.find((b) => b.type === 'signature');
-    const typedName = cleanText(body.typed_name, 'Your full name', LIMITS.name, { required: sigBlock.typed_name_required });
-    const signature = checkSignature(body.signature);
-    if (body.button_label !== W.SIGN.sign_button) throw new AppError('Please reload the page and sign again.');
-    prepared = { blocks, customer, typedName, signature };
+    prepared = prepareSubmit(s, body, marked);
   } catch (e) {
     if (e instanceof AppError) limits.add('sign_submit_refused_token', th);
     throw e;
@@ -731,33 +769,157 @@ function complete(token, body, client) {
   return tx(() => {
     const cur = findSigning(s.id);
     if (!LIVE.includes(cur.status)) throw gone();
-    const signedAt = iso();
-    const captured = audit.append('signature.captured', { ...c, signing_id: s.id, data: { method: prepared.signature.method, button_label: W.SIGN.sign_button } });
-    const recordId = `rec_${random.hex(10)}`;
-    const code = newCode();
-    const record = buildRecord(cur, prepared.blocks, {
-      customer: prepared.customer, signature: prepared.signature, typedName: prepared.typedName,
-      buttonLabel: W.SIGN.sign_button, lastEventHash: captured.hash, recordId, code, signedAt,
-    });
-    const body2 = canonical(record);
-    const hash = sha256(body2);
-    run('INSERT INTO records (id, signing_id, verify_code, body, hash, sealed_at) VALUES (?, ?, ?, ?, ?, ?)', recordId, s.id, code, body2, hash, signedAt);
-    run("UPDATE signings SET status = 'completed', completed_at = ?, record_id = ? WHERE id = ?", signedAt, recordId, s.id);
-    audit.append('record.sealed', { ...c, signing_id: s.id, data: { record_id: recordId, record_hash: hash, version_hash: cur.version_hash, verify_code: code } });
-    return {
-      done: true, record_id: recordId, verify_code: code, record_hash: hash, kiosk: cur.channel === 'kiosk',
-      wording: {
-        title: W.SIGN.done_title, body: W.SIGN.done_body, kiosk: W.SIGN.done_kiosk,
-        copy: cur.channel === 'kiosk' ? W.SIGN.copy_kiosk : W.SIGN.copy_note, copy_kiosk: W.SIGN.copy_kiosk, download: W.SIGN.download_button, verify: W.SIGN.verify_link,
-      },
-      copy_until: cur.channel === 'kiosk' ? null : cur.expires_at,
-    };
+    const { recordId, code, hash } = seal(cur, prepared, c, { origin });
+    return doneOut(cur, { recordId, code, hash });
   });
 }
+
+function doneOut(cur, { recordId, code, hash }) {
+  return {
+    done: true, record_id: recordId, verify_code: code, record_hash: hash, kiosk: cur.channel === 'kiosk',
+    wording: {
+      title: W.SIGN.done_title, body: W.SIGN.done_body, kiosk: W.SIGN.done_kiosk,
+      copy: cur.channel === 'kiosk' ? W.SIGN.copy_kiosk : W.SIGN.copy_note, copy_kiosk: W.SIGN.copy_kiosk, download: W.SIGN.download_button, verify: W.SIGN.verify_link,
+    },
+    copy_until: cur.channel === 'kiosk' ? null : cur.expires_at,
+  };
+}
+
+// ---------- offline signing on a kiosk tablet (MVP item 12)
+//
+// When the connection drops while a customer signs on a kiosk tablet, the sign page keeps going on
+// the tablet: consent, clause marks and the signature are kept in the tablet's storage with the
+// tablet's own clock times, and sent here in one sync when the connection is back. The server then
+// writes the steps it missed, seals the record with offline: true, the tablet times and its own
+// receive time, and writes offline.synced. A sync is accepted once: the same sync id again gets the
+// same answer. A sync whose document fingerprint does not match the signing is not dropped: it is
+// held for staff to review (offline_held). Only a link that was open on that tablet can be synced,
+// and it must still be live: an expired or void signing is held too.
+const SYNC_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const deviceTime = (v, what) => {
+  if (typeof v !== 'string' || v.length > 40 || Number.isNaN(Date.parse(v))) throw new AppError(`${what} must be a time`);
+  return new Date(v).toISOString();
+};
+
+function hold(signingId, syncId, body, reason) {
+  run('INSERT OR IGNORE INTO offline_held (signing_id, sync_id, body, reason, received_at) VALUES (?, ?, ?, ?, ?)', signingId, syncId, JSON.stringify(body).slice(0, 200000), reason, iso());
+  return { held: true, message: 'Kept for staff to review.' };
+}
+
+function syncOffline(token, body, client, origin) {
+  const syncId = body && body.sync_id;
+  if (typeof syncId !== 'string' || !SYNC_ID_RE.test(syncId)) throw new AppError('sync_id is missing');
+  limits.hit('kiosk_sync_token', typeof token === 'string' ? tokenHash(token.slice(0, 64)) : 'none');
+  // Replay: the same sync again gets the same answer.
+  const already = get('SELECT * FROM signings WHERE offline_sync_id = ?', syncId);
+  if (already && already.record_id) {
+    const r = get('SELECT * FROM records WHERE id = ?', already.record_id);
+    return { ...doneOut(already, { recordId: r.id, code: r.verify_code, hash: r.hash }), replay: true };
+  }
+  if (get('SELECT 1 AS x FROM offline_held WHERE sync_id = ?', syncId)) return { held: true, message: 'Kept for staff to review.', replay: true };
+  if (typeof token !== 'string' || !TOKEN_RE.test(token)) throw gone();
+  const s0 = get('SELECT * FROM signings WHERE token_hash = ?', tokenHash(token));
+  if (!s0) throw gone();
+  if (s0.channel !== 'kiosk') throw new AppError('Only a kiosk tablet can sync a signing', 403);
+  const c = customerWho(client);
+  return tx(() => {
+    const s = findSigning(s0.id);
+    if (body.version_hash !== s.version_hash) return hold(s.id, syncId, body, 'The document on the tablet does not match this signing');
+    if (!LIVE.includes(s.status)) return hold(s.id, syncId, body, `The signing was ${s.status} when the tablet synced`);
+    if (s.expires_at <= iso()) return hold(s.id, syncId, body, 'The link had expired when the tablet synced');
+    const consentAt = s.consent_at ? null : deviceTime(body.consent_at, 'consent_at');
+    const signedAtDevice = deviceTime(body.signed_at, 'signed_at');
+    const blocks = blocksOf(s);
+    const marks = Array.isArray(body.marks) ? body.marks.slice(0, 200) : [];
+    const have = new Set(all('SELECT clause_id FROM signing_marks WHERE signing_id = ?', s.id).map((m) => m.clause_id));
+    const newMarks = [];
+    for (const m of marks) {
+      const clause = blocks.find((b) => b.type === 'clause' && b.id === m.clause);
+      if (!clause || clause.ack === 'none') throw new AppError('Unknown point');
+      if (have.has(clause.id)) continue;
+      let mark = 'ticked';
+      if (clause.ack === 'initials') {
+        mark = cleanText(m.initials, W.SIGN.initials_label, LIMITS.initials, { required: true });
+        if (!/^[\p{L}][\p{L}\p{M}. '-]*$/u.test(mark)) throw new AppError('Initials can only hold letters');
+      }
+      newMarks.push({ clause, mark, at: deviceTime(m.at, 'mark time') });
+      have.add(clause.id);
+    }
+    // Check the submit as if it were online, before anything is written.
+    const cur0 = consentAt ? { ...s, consent_at: consentAt, consent_hash: W.consentHash() } : s;
+    const prepared = prepareSubmit(cur0, body, have);
+    if (consentAt) {
+      run('UPDATE signings SET consent_at = ?, consent_hash = ? WHERE id = ?', consentAt, W.consentHash(), s.id);
+      audit.append('consent.accepted', { ...c, signing_id: s.id, data: { consent_hash: W.consentHash(), consent_version: W.CONSENT.version, offline: true, at_device: consentAt } });
+      audit.append('document.shown', { ...c, signing_id: s.id, data: { version_hash: s.version_hash, offline: true } });
+    }
+    for (const m of newMarks) {
+      run('INSERT INTO signing_marks (signing_id, clause_id, mark, at) VALUES (?, ?, ?, ?)', s.id, m.clause.id, m.mark, m.at);
+      audit.append('clause.marked', { ...c, signing_id: s.id, data: { clause: m.clause.id, ack: m.clause.ack, offline: true, at_device: m.at } });
+    }
+    run('UPDATE signings SET offline_sync_id = ? WHERE id = ?', syncId, s.id);
+    const receivedAt = iso();
+    const offline = { sync_id: syncId, signed_at_device: signedAtDevice, consent_at_device: consentAt, received_at: receivedAt };
+    const cur = findSigning(s.id);
+    const out = seal(cur, prepared, c, { origin, offline });
+    audit.append('offline.synced', { ...c, signing_id: s.id, data: { record_id: out.recordId, sync_id: syncId, signed_at_device: signedAtDevice, received_at: receivedAt, marks: newMarks.length } });
+    return doneOut(cur, out);
+  });
+}
+
+// Held syncs, for staff. Each one is kept as it came in, so nothing signed offline is lost.
+function heldSyncs() {
+  return all('SELECT id, signing_id, sync_id, reason, received_at FROM offline_held ORDER BY id DESC LIMIT 200');
+}
+
+// ---------- the signing link by email (MVP item 13). The link is made here and sent right away,
+// never stored: only its hash is kept, as for every link. If the email fails, staff still get the
+// link to copy.
+async function emailLink(id, who, origin, fetchImpl = globalThis.fetch) {
+  const S = require('./settings');
+  if (!S.emailReady()) throw new AppError('Email is not set up. Add your email provider in Settings, Email.', 409);
+  const made = tx(() => {
+    let s = findSigning(id);
+    if (!s.customer_email) throw new AppError('Add the customer email to this signing first', 409);
+    if (LIVE.includes(s.status) && s.expires_at <= iso()) { expire(s); s = findSigning(id); }
+    let sent;
+    if (s.status === 'draft') sent = sendInternal(s, 'email', who);
+    else if (LIVE.includes(s.status)) {
+      // A fresh link; the older one stops working.
+      const token = random.bytes(16).toString('base64url');
+      run('UPDATE signings SET token_hash = ? WHERE id = ?', tokenHash(token), s.id);
+      audit.append('signing.sent', { who, signing_id: s.id, data: { via: 'email', expires_at: s.expires_at, again: true } });
+      sent = { token, expires_at: s.expires_at };
+    } else throw new AppError('This signing can no longer be signed', 409);
+    return { s: findSigning(id), link: linkOut(origin, sent) };
+  });
+  const shop = shopName();
+  const t = get('SELECT name FROM templates WHERE id = ?', made.s.template_id);
+  const from = settingGet('email_from');
+  const reply = settingGet('email_reply_to');
+  const text = `Hello ${made.s.customer_name},\n\n${shop} asks you to read and sign "${t.name}"${made.s.ticket_number ? ` for ticket ${made.s.ticket_number}` : ''}.\n\nOpen this private link to sign: ${made.link.url}\n\nThe link works once and expires on ${new Date(made.link.expires_at).toUTCString()}.\n\n${shop}`;
+  const url = (typeof process !== 'undefined' && process.env && process.env.RESEND_API_URL) || 'https://api.resend.com/emails';
+  let email;
+  try {
+    const r = await fetchImpl(url, {
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10e3),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${S.secret('resend_api_key')}` },
+      body: JSON.stringify({ from, to: [made.s.customer_email], subject: `Please sign: ${t.name} from ${shop}`, text, ...(reply ? { reply_to: reply } : {}) }),
+    });
+    await r.text().catch(() => '');
+    email = r.ok ? { sent: true } : { sent: false, error: r.status === 401 || r.status === 403 ? 'The email provider refused the key. Check it in Settings, Email.' : `The email provider answered ${r.status}. Copy the link and send it another way.` };
+  } catch {
+    email = { sent: false, error: 'Could not reach the email provider. Copy the link and send it another way.' };
+  }
+  return { signing: signingOut(made.s), link: made.link, email };
+}
+
+const shopNameOf = () => shopName();
 
 module.exports = {
   LIMITS, CHANNELS, SENT_VIA, DEFAULT_LINK_HOURS, NOTE_MAX, tokenHash, createSigning, sendSigning, sendToKiosk, renewForKiosk,
   listSignings, listQuery, getSigning,
   dashboard, addNote,
   voidSigning, getRecord, copyFor, recordPdf, auditPdf, customerPdf, eventsOf, expireDue, openForCustomer, customerEvent, complete, countRequest, live,
+  syncOffline, heldSyncs, emailLink, shopNameOf, signingOut, findSigning,
 };

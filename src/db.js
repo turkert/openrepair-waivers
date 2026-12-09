@@ -143,6 +143,35 @@ const MIGRATIONS = [
     queued_at TEXT NOT NULL);
   CREATE INDEX kiosk_queue_by_kiosk ON kiosk_queue (kiosk_id, queued_at);
   `,
+  // 9: connectors and offline signing (MVP items 12 to 16). webhooks are the shop's own endpoints.
+  // outbox holds every outgoing delivery (webhook, email copy, OpenRepairPOS note), written in the
+  // same transaction as the event it follows so a crash cannot lose it; delivery_log keeps each try
+  // for 30 days (not an audit event). offline_held keeps a kiosk sync that could not be matched to
+  // its document, for staff to review: nothing signed offline is dropped.
+  `
+  CREATE TABLE webhooks (
+    id INTEGER PRIMARY KEY, url TEXT NOT NULL, events TEXT NOT NULL, secret TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1, paused_reason TEXT, fail_streak INTEGER NOT NULL DEFAULT 0,
+    created_by TEXT NOT NULL, created_at TEXT NOT NULL, deleted_at TEXT);
+  CREATE TABLE outbox (
+    id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('webhook', 'email', 'pos')),
+    target_id INTEGER, delivery_id TEXT UNIQUE NOT NULL, event TEXT NOT NULL, signing_id INTEGER,
+    payload TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'sent', 'failed', 'cancelled')),
+    tries INTEGER NOT NULL DEFAULT 0, next_at TEXT NOT NULL, last_code INTEGER, last_error TEXT, last_ms INTEGER,
+    created_at TEXT NOT NULL, done_at TEXT);
+  CREATE INDEX outbox_due ON outbox (state, next_at);
+  CREATE INDEX outbox_signing ON outbox (signing_id, id);
+  CREATE TABLE delivery_log (
+    id INTEGER PRIMARY KEY, outbox_id INTEGER NOT NULL REFERENCES outbox(id), try INTEGER NOT NULL,
+    at TEXT NOT NULL, code INTEGER, error TEXT, ms INTEGER);
+  CREATE INDEX delivery_log_outbox ON delivery_log (outbox_id, id);
+  CREATE INDEX delivery_log_at ON delivery_log (at);
+  ALTER TABLE signings ADD COLUMN offline_sync_id TEXT;
+  CREATE UNIQUE INDEX signings_offline_sync ON signings (offline_sync_id);
+  CREATE TABLE offline_held (
+    id INTEGER PRIMARY KEY, signing_id INTEGER REFERENCES signings(id), sync_id TEXT UNIQUE NOT NULL,
+    body TEXT NOT NULL, reason TEXT NOT NULL, received_at TEXT NOT NULL);
+  `,
 ];
 
 function migrate() {
