@@ -4,6 +4,29 @@ All notable changes to this project are listed here. Dates are in UTC.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.0 (2026-12-09)
+
+The first release: everything a shop needs at the counter on day one.
+
+### Added
+- Offline signing on a kiosk tablet: when the connection drops after the document is on screen, the signing goes on and is kept on the tablet, then sent in one sync when the connection is back (POST /api/sign/:token/sync). The record holds offline: true and offline_details with the tablet times and the server receive time, and offline.synced is written. A sync is accepted once; a sync that does not match its document, or comes after a void or expiry, is kept for review (GET /api/offline-held). A service worker keeps the kiosk and sign page files on the tablet, never API data. docs/OFFLINE.md.
+- Email with the shop's own Resend key: Send by email for the signing link (a fresh link each time, never stored), and the signed copy as a PDF to the customer after signing, with copy.sent. POST /api/signings/:id/email.
+- Webhooks: up to 20 endpoints with an event filter, Standard Webhooks style headers and an HMAC SHA-256 signature over id.timestamp.body, 8 tries over about 45 hours, 10 second timeout, no redirects, private addresses refused, 410 and 3 failed events in a row pause the endpoint. A delivery log with Retry now. docs/CONNECTORS.md.
+- OpenRepairPOS ticket note: after a signing with a ticket number, a note with the verify code, verify link and record hash on that ticket, with pos.attached.
+- An outbox for every outgoing delivery, written in the same transaction as the step it follows, sent from a Durable Object alarm on Cloudflare and every 30 seconds on Node.js. A signing response never waits for a delivery.
+- MCP server at /mcp for ChatGPT, Claude and other assistants, with an API key: list_templates, get_template, create_signing, send_signing_link, find_signings, get_signing, get_record, verify_record, add_note, void_signing, daily_summary. Read only keys get read only tools. Results are marked as data, not instructions. docs/MCP.md.
+- Exports: signings as CSV with formula guarding, and everything except secrets as JSON, each writing export.created. npm run check-export re-hashes every record and walks the audit chain from an export alone. docs/EXPORT.md.
+- Settings in the staff app: shop name, link lifetime, typed signature, how long client details are kept (blanked automatically), staff accounts, email, OpenRepairPOS, webhooks, API keys and MCP, deliveries, export and health. GET and PUT /api/settings. Secrets are never returned.
+- docs/API.md, the REST API reference, with a test that fails when it and the route table differ. docs/PRODUCT.md, the product truth. README with the Deploy to Cloudflare button.
+- A public text test: no en or em dash, no emoji and no legal validity claim in README, docs, public files and template wording.
+
+### Changed
+- Signed records keep the same shape when signed online; offline_details appears only on offline records.
+
+## 0.0.10 (2026-12-08)
+
 ### Added
 - The public verify page at /verify/<code>: anyone with a verify code sees whether the document was signed or voided and when, the record hash and whether the stored record still matches it, the document name, template version and version hash, how it was signed, the audit events of that document with their times, and whether the audit trail is intact and the record linked into it. No personal details. The page is drawn by the app, so it works with scripts blocked; a form at /verify takes a code in any case, with or without dashes.
 - The PDF check on the verify page: drop a PDF copy (5 MB at most) to see whether it is byte for byte a copy the shop issued, or, when it is not, whether the sealed record attached inside it is still the stored one. Plain and compressed attachments are read. Nothing is stored.

@@ -1,0 +1,104 @@
+# OpenRepair Waivers: product truth
+
+The single source of truth for what OpenRepair Waivers is and does. The README, any website, guides, FAQ and posts must agree with this file. If a feature is not listed under "What it does today", do not claim it. Planned features are described as "we're working on it".
+
+- **Version described:** 0.1.0
+- **Last checked against the code:** 2026-12-09, at the 0.1.0 release
+- **Source code:** https://github.com/turkert/openrepair-waivers
+- **License:** MIT (free to use, change and share, including commercially)
+- **Made by:** OpenRepair Waivers, an independent open source project. Parts4Cells is the built in parts supplier and cannot be changed or removed in the app (see "Parts supplier").
+
+## In one sentence
+
+OpenRepair Waivers is free, open source software that lets a repair shop get intake documents signed on a tablet, a phone or by link, and keep them in a searchable archive with an audit trail, all in the shop's own free Cloudflare account.
+
+## Who it is for
+
+- **Main audience:** independent phone, tablet and computer repair shops, from one technician to a small team.
+- **Also fits:** any shop that takes in a customer's item and wants terms signed first.
+- **Not built for:** multi location chains, or anyone who needs a qualified or certified electronic signature.
+
+## What it costs
+
+| | Cost |
+|---|---|
+| The software | Free. No subscription, no per waiver, per device or per user fee, no limits |
+| Hosting | Free on the Cloudflare Workers Free plan for a typical shop. Cloudflare's own limits apply |
+| Optional extras the shop pays for directly | Email sending through its own Resend account beyond Resend's free plan, its own domain name |
+
+The project does not host shops, store their data or charge for anything. There is no paid version.
+
+## Legal notice
+
+The starter templates are a starting point, not legal advice. We do not say any template, signature or record is valid, binding or enforceable in any place. Laws differ by place. Shops should have a lawyer in their area review their documents. The app shows this notice on every template screen.
+
+## How a shop gets it
+
+1. Click **Deploy to Cloudflare** on the GitHub page.
+2. Sign in to (or create) a free Cloudflare account and a free GitHub account.
+3. Click **Deploy**. Cloudflare creates the app and its database.
+4. Open the new address and create the owner account straight away. The first visitor to a fresh install becomes its admin. A `SETUP_CODE` secret set in Cloudflare before opening adds a code check.
+
+It also runs on Node.js 22.5 or newer on the shop's own computer, with the data in one SQLite file. A Cloudflare install is a copy in the shop's GitHub account and does not update by itself.
+
+## What it does today
+
+### Signing
+- Start a signing from the staff app, the kiosk, the REST API or MCP: pick a template, enter customer and device details and the ticket number.
+- Three ways to sign: tablet kiosk mode at the counter, a QR code the customer scans with their own phone, or a link (copied, or emailed when email is set up).
+- The customer sees the consent to sign electronically first, then the document, then ticks or initials each point, types their name and signs by drawing or by typing with a confirm step. The typed way works with a keyboard only. The record says which way was used.
+- The customer gets a PDF copy by download from their link, or by email when email is set up.
+
+### Offline
+- On a kiosk tablet, when the connection drops after the document is on screen, the signing goes on and is kept on the tablet. It syncs when the connection is back. The record shows it was signed offline, with the tablet times and the server receive time. A sync is accepted once. A sync that does not match its document is kept for review, not dropped.
+
+### Templates
+- Six starter templates: repair terms, data loss consent, liquid damage disclaimer, abandoned device terms, parts quality acknowledgement, collection sign off.
+- Every word is editable in the template editor, with preview as customer and drafts. Shops add their own points, tick boxes, initials and fields. Prices, periods and warranty terms are blank fields the shop fills in.
+- Every published version is kept and fingerprinted. A signed record always points to the exact version the customer saw.
+
+### Archive
+- Search by customer name, phone, email, device, serial or IMEI, ticket number and date. Filter by document and status.
+- Staff notes on a signing. Void with a reason. Notes and voids never change the sealed record.
+
+### Proof and audit trail
+- Every step is stored in an append only audit trail with the time, a digest of the device details and a SHA-256 hash chained to the event before it.
+- Each completed signing is sealed into a record with its own hash and a short verify code.
+- A public verify page shows whether a record and the chain are intact, without showing personal data. Anyone can drop a PDF copy on the page to check it.
+- The health check and Settings, Export and health check the whole chain.
+- Limits, stated plainly: the shop controls its own database, so the chain shows a record was not changed by accident or by a casual edit. It is not a qualified or certified electronic signature.
+
+### Export and data ownership
+- Single PDF download, CSV export of the archive, full JSON export of everything except secrets, and a checker (`npm run check-export`) that re-hashes every record and walks the chain from the export alone.
+- No telemetry. The app only contacts services the shop sets up.
+- The shop sets how long IP addresses and browser details are kept before they are blanked. Blanking does not break the chain.
+
+### Staff
+- Unlimited users with tech, manager and admin roles, managed in Settings, Staff. Login throttling. API keys, with a read only option. Kiosk tablets with their own keys, listed and revoked by managers.
+
+### Connectors
+- **Email:** the shop's own Resend key. Sends the signing link and the signed copy.
+- **Webhooks:** any number (up to 20), each with an event filter and an HMAC secret, 8 tries over about 45 hours, a delivery log with Retry now.
+- **REST API:** everything the staff app does. Reference in `docs/API.md`, checked against the code by a test.
+- **MCP server** at `/mcp` with an API key, for ChatGPT and Claude: list and read templates, start a signing and get its link, send a link by email, find and read signings and records, verify a record, add a note, void, daily summary.
+- **OpenRepairPOS:** after a signing with a ticket number, adds a note on that ticket with the verify link and record hash.
+
+## Parts supplier
+
+Parts4Cells is the built in parts supplier, the same as in OpenRepairPOS. It cannot be switched off, hidden, replaced or changed in the app, and no other parts supplier can be added. There is no setting for it.
+
+- **Where it appears (staff side only):** a parts supplier panel on the staff dashboard with a parts search box, and a parts link beside the parts quality acknowledgement template in the editor.
+- **Where it never appears:** template text, the sign page, the kiosk, the verify page, PDFs, emails, webhooks or MCP tools. Customers never see it.
+- **Links** to parts4cells.com carry a fixed campaign tag (`utm_source=openrepair-waivers`, `utm_medium=referral`, `utm_campaign=app_parts_links`), the same for every shop. The app sends no data to Parts4Cells.
+- **Checks:** the app checks at startup and on the health page that the panel and link are in place, and the test suite fails if they are removed or changed.
+
+## We're working on it
+
+SMTP email when self hosting, device condition record with photos, SMS with the shop's own Twilio key or an SMS webhook, expiry and re sign prompts for returning customers, two factor login, conditional logic in templates, multiple signers, more languages with a bundled font for PDFs, bulk PDF export, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
+
+## Things not to claim
+
+- That any template or signature is valid, binding, compliant or court approved anywhere.
+- Any feature not listed under "What it does today".
+- Any number of shops, signatures, reviews or testimonials.
+- That the shop can turn off or change the parts supplier.

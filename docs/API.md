@@ -1,0 +1,96 @@
+# REST API reference
+
+Everything the staff app does goes through this JSON API. Send JSON, get JSON back. Errors come back as `{ "error": "..." }` with a status code.
+
+## Signing in
+
+- **The staff app** uses a session cookie (`orw_session`), set by `POST /api/login` or `POST /api/setup`.
+- **Scripts and integrations** send `Authorization: Bearer orw_...` with an API key from Settings, API keys and MCP. A key acts as a manager. A read only key acts as a tech and can only use `GET` routes.
+- **A kiosk tablet** sends `Authorization: Kiosk orwk_...` with its kiosk key (see `docs/KIOSK.md`).
+- **Public routes** need nothing. They are the customer sign page and the public verify page.
+
+Role is the lowest role allowed: tech, then manager, then admin. Each API key is rate limited (300 requests a minute by default, `api_key` in `src/limits.js`). A refused request gets 429 with a `Retry-After` header.
+
+The MCP server for ChatGPT, Claude and other assistants is at `/mcp`. See `docs/MCP.md`.
+
+The table below is checked by `test/api-docs.test.js`: a route in the code that is missing here, or a row here with no route, fails the build.
+
+## Routes
+
+| Route | Role | What it does |
+|---|---|---|
+| `GET /api/status` | public | Whether setup is needed, the shop name, the app version, whether email is set up |
+| `POST /api/setup` | public | First run: create the shop and its admin account (with `setup_code` when SETUP_CODE is set) |
+| `POST /api/login` | public | Sign in with `email` and `password` |
+| `POST /api/logout` | tech | Sign out and end the session |
+| `GET /api/me` | tech | The signed in staff member or key |
+| `GET /api/dashboard` | tech | Counts, the waiting list and the parts supplier panel data |
+| `GET /api/users` | tech | Staff accounts |
+| `POST /api/users` | admin | Add a staff account: `name`, `email`, `password`, `role` |
+| `PUT /api/users/:id` | admin | Change a staff account: `name`, `email`, `password`, `role`, `active` |
+| `GET /api/api-keys` | admin | API keys (never the key itself) |
+| `POST /api/api-keys` | admin | Create a key: `name`, `read_only`. The key is returned once |
+| `DELETE /api/api-keys/:id` | admin | Revoke a key |
+| `GET /api/templates` | tech | Templates. `archived=1` includes archived ones |
+| `GET /api/templates/:id` | tech | One template (slug or id) with its active version and version list |
+| `GET /api/templates/:id/versions/:version` | tech | One published version |
+| `POST /api/templates` | manager | Create a template: `name`, `blocks` |
+| `PUT /api/templates/:id` | manager | Rename, archive or bring back a template |
+| `POST /api/templates/:id/versions` | manager | Publish the next version: `blocks`, `language`, `editor_note` |
+| `POST /api/templates/check` | manager | Run the save rules on `blocks` without saving |
+| `GET /api/templates/:id/draft` | manager | The staff only draft of a template |
+| `PUT /api/templates/:id/draft` | manager | Save the draft |
+| `DELETE /api/templates/:id/draft` | manager | Throw the draft away |
+| `GET /api/events` | manager | Audit events: `signing_id`, `type`, `after`, `limit` |
+| `GET /api/events/verify` | manager | Walk the whole audit chain |
+| `POST /api/events/trim` | admin | Blank IP addresses and browser details on events before a date: `before` |
+| `GET /api/signings` | tech | Search signings: `q`, `status` (waiting, signed, expired, void), `template`, `from`, `to`, `before`, `limit` |
+| `POST /api/signings` | tech | Start a signing: `template`, `customer` {name, phone, email}, `device` {make, model, serial}, `ticket_number`, `fields`, `channel` (link, qr, kiosk), `kiosk`, `draft`. Returns the link once |
+| `GET /api/signings/:id` | tech | One signing with its proof, notes, audit events and connector deliveries |
+| `POST /api/signings/:id/send` | tech | Send a draft and get its link |
+| `POST /api/signings/:id/email` | tech | Email a fresh signing link to the customer email on the signing. Any older link stops working. Needs email set up |
+| `POST /api/signings/:id/kiosk` | tech | Send a waiting signing to a kiosk tablet: `kiosk` |
+| `POST /api/signings/:id/void` | manager | Void with a `reason`. A signed record stays as it was |
+| `POST /api/signings/:id/notes` | tech | Add a staff note: `text` |
+| `GET /api/records/:id` | tech | A sealed record |
+| `GET /api/records/:id/pdf` | tech | The signed copy as a PDF |
+| `GET /api/records/:id/audit.pdf` | tech | The audit report as a PDF |
+| `GET /api/offline-held` | manager | Kiosk syncs kept for review (see `docs/OFFLINE.md`) |
+| `GET /api/kiosks` | tech | Kiosk tablets |
+| `POST /api/kiosks` | manager | Add a kiosk tablet: `name`, `this_device`. The kiosk key is returned once |
+| `DELETE /api/kiosks/:id` | manager | Revoke a kiosk tablet |
+| `GET /api/kiosk/me` | kiosk | The kiosk's own details and wording |
+| `GET /api/kiosk/next` | kiosk | The next signing for this tablet, with a fresh link token |
+| `POST /api/kiosk/leave` | kiosk | Leave kiosk mode with a staff `email` and `password` |
+| `GET /api/settings` | admin | Settings. Secrets show only as set or not set |
+| `PUT /api/settings` | admin | Change settings: `shop_name`, `link_hours`, `allow_typed_signature`, `client_details_days`, `email` {from, reply_to, send_copy, api_key}, `openrepairpos` {url, api_key}, `limits`. A secret sent as "" is removed |
+| `GET /api/webhooks` | admin | Webhooks and the list of events |
+| `POST /api/webhooks` | admin | Add a webhook: `url`, `events`. The signing secret is returned once |
+| `PUT /api/webhooks/:id` | admin | Change `url`, `events`, or pause and resume with `active` |
+| `DELETE /api/webhooks/:id` | admin | Remove a webhook; its waiting deliveries stop |
+| `POST /api/webhooks/:id/test` | admin | Queue a test delivery (event `ping`) |
+| `GET /api/deliveries` | manager | The delivery log for webhooks, email copies and OpenRepairPOS notes: `signing_id`, `state`, `kind`, `limit` |
+| `POST /api/deliveries/:id/retry` | manager | Start a fresh run of tries for a failed delivery |
+| `GET /api/export/signings.csv` | manager | The signings archive as CSV |
+| `GET /api/export/full.json` | admin | Everything except secrets, as JSON (see `docs/EXPORT.md`) |
+| `GET /api/sign/:token` | public | The customer sign page data |
+| `POST /api/sign/:token/events` | public | Consent and clause marks |
+| `POST /api/sign/:token/complete` | public | Sign and seal |
+| `POST /api/sign/:token/sync` | public | A kiosk signing finished offline, sent in one go (see `docs/OFFLINE.md`) |
+| `GET /api/sign/:token/pdf` | public | The customer's signed copy, until the link expires (not on a kiosk) |
+| `GET /api/verify/:code` | public | The public verify answer for a code |
+| `POST /api/verify/:code/check` | public | Check a PDF copy against the record (raw file as the body, 5 MB at most) |
+
+## Example
+
+```bash
+curl -s https://your-address/api/signings \
+  -H "Authorization: Bearer orw_..." -H "Content-Type: application/json" \
+  -d '{"template":"repair-terms","customer":{"name":"Sam Carter","email":"sam@example.com"},"device":{"make":"Apple","model":"iPhone 13"},"ticket_number":"1042"}'
+```
+
+The answer holds `signing` and `link` (`url`, `expires_at`, and the QR code as SVG in `qr_svg`). The link is shown only once.
+
+## No supplier route
+
+There is no route to read or change a parts supplier setting, because there is none. `GET /api/supplier` returns the built-in Parts4Cells details for the staff app and every other method on it answers 405.

@@ -35,7 +35,7 @@ Because each hash covers the one before it, changing any event changes every has
 
 ## Blanking IP addresses and user agents
 
-`POST /api/events/trim` with `{ "before": "2026-01-31" }` (admin only) blanks the IP address, user agent and salt on every event before that time and writes a `privacy.trimmed` event with the cut off and the count. The digest stays in place, so every hash still checks. Without the salt the digest cannot be used to guess the address. A setting that does this on a schedule comes with the admin settings screen; we're working on it.
+`POST /api/events/trim` with `{ "before": "2026-01-31" }` (admin only) blanks the IP address, user agent and salt on every event before that time and writes a `privacy.trimmed` event with the cut off and the count. The digest stays in place, so every hash still checks. Without the salt the digest cannot be used to guess the address. Settings, Shop, Blank IP addresses and browser details after (days) does this every day for events older than the number of days set.
 
 ## What it proves, and what it does not
 

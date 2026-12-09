@@ -49,7 +49,7 @@ The code is drawn by `public/qr.js`, a QR code writer that is part of this proje
 
 ## Not built yet
 
-- Signing on the tablet without internet. We're working on it (MVP item 12). Until then the tablet needs a connection, and it shows a notice when the connection drops.
+- Signing on the tablet without internet works once the document is on screen: see `docs/OFFLINE.md`. The tablet shows a notice while the connection is down and how many signings wait to be sent.
 - Renaming a kiosk tablet. Revoke it and start kiosk mode again with the new name.
 
 ## API

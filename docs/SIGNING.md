@@ -1,6 +1,6 @@
 # Signing by link
 
-This page explains how a customer signs a document in OpenRepair Waivers, what is stored, and what each step writes to the audit trail. The sign page, the consent wording and the records are built in. Kiosk mode and QR codes are in `docs/KIOSK.md`, PDF copies in `docs/PDF.md`, the public verify page in `docs/VERIFY.md`. Email sending is something we're working on.
+This page explains how a customer signs a document in OpenRepair Waivers, what is stored, and what each step writes to the audit trail. The sign page, the consent wording and the records are built in. Kiosk mode and QR codes are in `docs/KIOSK.md`, PDF copies in `docs/PDF.md`, the public verify page in `docs/VERIFY.md`. Sending the link and the signed copy by email is in `docs/CONNECTORS.md`, and offline signing on a kiosk tablet in `docs/OFFLINE.md`.
 
 The templates and the consent wording are a starting point, not legal advice. We do not claim that a signature made with this app is valid in any place. Have your documents and your process checked by a qualified person where your shop operates.
 
@@ -16,7 +16,7 @@ A signing can be started as a draft and sent later. A draft has no link and no e
 
 ## Signing on a screen without drawing
 
-The sign page always offers two ways to sign: drawing on the pad with a finger, pen or mouse, or typing the signature and ticking a box that says the typed name is the customer's signature. The typed way works with a keyboard only. The record and the audit trail say which way was used. A shop can turn the typed way off (setting `allow_typed_signature`, on by default; the Settings screen for it is something we're working on). Customers who cannot draw would then have no way to sign on screen.
+The sign page always offers two ways to sign: drawing on the pad with a finger, pen or mouse, or typing the signature and ticking a box that says the typed name is the customer's signature. The typed way works with a keyboard only. The record and the audit trail say which way was used. A shop can turn the typed way off (Settings, Shop: Allow a typed signature, on by default). Customers who cannot draw would then have no way to sign on screen.
 
 A drawing needs at least two strokes or 20 points, so a dot or a short scratch is refused with a clear message.
 

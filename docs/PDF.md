@@ -47,7 +47,7 @@ Staff find Download signed copy and Download audit report in the proof box of a 
 
 - The standard PDF fonts cover Western European letters only. A letter outside them is printed without its accent marks where that gives a known letter (for example s for ş), or as a question mark, and the copy says how many characters were changed. The attached `record.json` always holds the exact text. Bundling an openly licensed font that covers every script is something we're working on.
 - The shop logo is not printed yet. We're working on it, together with shop branding.
-- Emailing the copy to the customer arrives with the email connector. We're working on it.
+- Emailing the copy to the customer: see `docs/CONNECTORS.md`.
 - The copy shows that the document was not changed after it was signed. It is not a qualified or certified electronic signature. See `docs/AUDIT.md`.
 
 No PDF names a parts supplier. `test/supplier.test.js` and `test/pdf.test.js` check that.
