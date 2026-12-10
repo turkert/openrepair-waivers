@@ -4,7 +4,9 @@ All notable changes to this project are listed here. Dates are in UTC.
 
 ## Unreleased
 
-Nothing yet.
+### Added
+- The Deploy to Cloudflare setup page now explains each value: descriptions for SETUP_CODE, PASSWORD_ITERATIONS and the SHOP database in package.json, and a .dev.vars.example so the page asks for a setup code. The README install steps follow the new page.
+- test/deploy-config.test.js checks that every binding, var and secret has a description, that the setup code never ships with a value and that .dev.vars stays out of git.
 
 ## 0.1.0 (2026-12-09)
 

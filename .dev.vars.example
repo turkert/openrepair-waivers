@@ -1,0 +1,7 @@
+# Secrets for OpenRepair Waivers. The Deploy to Cloudflare setup page asks for these.
+# For local development with wrangler dev, copy this file to .dev.vars and fill it in.
+# Never commit .dev.vars.
+
+# A private code of your choice. You type it once, when you create the owner account,
+# so nobody else can claim a fresh install. Leave it empty to skip the check.
+SETUP_CODE=

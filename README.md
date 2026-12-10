@@ -32,8 +32,9 @@ We're working on it: SMTP email when self hosting, device condition record with 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/turkert/openrepair-waivers)
 
 1. Click the button and sign in to Cloudflare and GitHub (both free).
-2. Click **Deploy**. Cloudflare copies the code to your GitHub account and runs it in your Cloudflare account. You get an address like `https://openrepair-waivers.your-name.workers.dev`.
-3. Open that address right away and create the owner account. The first person to open a fresh install becomes its admin. To lock this down, add a `SETUP_CODE` secret in Cloudflare before you open the address.
+2. On the setup page, fill in **SETUP_CODE** with a private code of your choice and keep it safe. Each field on that page has a short note that says what it is for. Leave the other values as they are.
+3. Click **Deploy**. Cloudflare copies the code to your GitHub account and runs it in your Cloudflare account. You get an address like `https://openrepair-waivers.your-name.workers.dev`.
+4. Open that address and create the owner account. You type your setup code once here, so nobody else can claim your fresh install. If you left SETUP_CODE empty, the first person to open the address becomes the admin, so open it right away.
 
 It runs on the Cloudflare Workers Free plan. Your data lives in one database (a Durable Object with SQLite) in your own Cloudflare account. We run no server and never see your data.
 

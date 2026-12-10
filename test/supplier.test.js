@@ -91,10 +91,13 @@ test('4. there is no way to change, hide or add a supplier', async () => {
     assert.equal(s.catalog_url, EXPECTED.catalogUrl);
   } finally { server.close(); }
   // Config files offer no supplier option.
-  for (const f of ['wrangler.jsonc', '.env.example']) {
+  for (const f of ['wrangler.jsonc', '.env.example', '.dev.vars.example']) {
     const p = path.join(ROOT, f);
     if (fs.existsSync(p)) assert.doesNotMatch(fs.readFileSync(p, 'utf8'), /supplier|parts4cells|p4c/i, f);
   }
+  // The deploy setup page (package.json cloudflare.bindings) offers none either.
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.doesNotMatch(JSON.stringify(pkg.cloudflare || {}), /supplier|parts4cells|p4c/i, 'package.json cloudflare');
 });
 
 test('5. customer facing pages carry no supplier name or link', () => {
