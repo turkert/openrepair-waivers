@@ -40,7 +40,8 @@
     try { r = await fetch('/api' + path, opts); } catch { throw new ApiError('Cannot reach the app. Check the internet connection and try again.', 0); }
     let data = null;
     try { data = await r.json(); } catch { data = null; }
-    if (r.status === 401 && path !== '/login' && path !== '/me') { state.me = null; showLogin(); throw new ApiError('Please sign in again.', 401); }
+    if (r.status === 401 && !['/login', '/login/two-factor', '/me', '/me/two-factor/disable'].includes(path)) { state.me = null; showLogin(); throw new ApiError('Please sign in again.', 401); }
+    if (r.status === 403 && data && data.two_factor_setup_required && state.me) { state.me.two_factor_setup_required = true; showAccount(); }
     if (!r.ok) throw new ApiError((data && data.error) || `The app answered with status ${r.status}`, r.status);
     return data;
   }
@@ -142,11 +143,36 @@
       ev.preventDefault();
       err.textContent = '';
       try {
-        state.me = await api('POST', '/login', { email: email.value, password: pass.value });
+        const r = await api('POST', '/login', { email: email.value, password: pass.value });
+        pass.value = '';
+        if (r && r.two_factor_required) return showSecondStep(r.ticket);
+        state.me = r;
         signedIn();
       } catch (e) { showError(err, e); }
     } } }, field('Email', email), field('Password', pass), err, h('button', { type: 'submit', text: 'Sign in' }));
     screen('Sign in', form);
+  }
+  // Second step for staff with two-step sign in on: a 6 digit code, or one recovery code.
+  function showSecondStep(ticket) {
+    const err = errorBox();
+    const code = h('input', { name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 11, required: true, spellcheck: 'false' });
+    const form = h('form', { class: 'stack', on: { submit: async (ev) => {
+      ev.preventDefault();
+      err.textContent = '';
+      try {
+        state.me = await api('POST', '/login/two-factor', { ticket, code: code.value });
+        signedIn();
+      } catch (e) {
+        showError(err, e);
+        if (e.status === 401 && /timed out/i.test(e.message)) setTimeout(showLogin, 2500);
+        code.value = ''; code.focus();
+      }
+    } } },
+    field('Code from your authenticator app', code, 'The 6 digit code. Lost your phone? Enter one of your recovery codes instead.'),
+    err, h('button', { type: 'submit', text: 'Sign in' }),
+    h('p', null, h('button', { type: 'button', class: 'link', text: 'Start again', on: { click: showLogin } })));
+    screen('Two-step sign in', form);
+    code.focus();
   }
 
   document.getElementById('sign-out').addEventListener('click', async () => {
@@ -178,6 +204,9 @@
       const save = editor.save; editor.dirty = false; editor.save = null;
       save().catch(() => { /* kept as last saved */ });
     }
+    if (name === 'account') return showAccount();
+    // The shop requires two-step sign in and this account has none yet: only the account page.
+    if (state.me.two_factor_setup_required) { panel.hidden = true; return showAccount(); }
     if (name === 'dashboard') return showDashboard();
     if (name === 'new') return showNewSigning();
     if (name === 'signings' && parts[1]) return showSigning(parts[1]);
@@ -191,6 +220,65 @@
   window.addEventListener('hashchange', route);
 
   function showLater(title, text) { screen(title, h('p', { text })); }
+
+  // ---------- your account: two-step sign in (phase 4)
+  function recoveryList(codes) {
+    return [h('p', { class: 'notice', text: 'Save these recovery codes now, for example printed and kept in the shop safe. Each one signs you in once if you lose your phone. They are not shown again.' }),
+      h('ul', { class: 'codes' }, codes.map((c) => h('li', null, h('code', { text: c }))))];
+  }
+  async function showAccount() {
+    screen('Your account', h('p', { class: 'muted', text: 'Loading...' }));
+    let tf;
+    try { tf = await api('GET', '/me/two-factor'); } catch (e) { return screen('Your account', h('p', { class: 'error', text: e.message })); }
+    const err = errorBox();
+    const head = [h('p', null, `${state.me.name}, ${state.me.email}, ${state.me.role}.`), h('h2', { text: 'Two-step sign in' }),
+      h('p', { class: 'muted small', text: 'With two-step sign in on, signing in needs your password and a 6 digit code from an authenticator app on your phone, so a leaked password alone cannot open the shop\'s records. Any app that supports time based codes works.' })];
+    if (state.me.two_factor_setup_required) head.unshift(h('p', { class: 'notice', role: 'alert', text: 'Your shop requires two-step sign in. Turn it on below to continue.' }));
+    if (!tf.enabled) {
+      const begin = h('button', { type: 'button', text: 'Turn on two-step sign in', on: { click: async () => {
+        err.textContent = '';
+        let st;
+        try { st = await api('POST', '/me/two-factor/start'); } catch (e) { return showError(err, e); }
+        const img = h('img', { class: 'qr', alt: 'QR code to add this account to an authenticator app', width: 240, height: 240 });
+        img.src = 'data:image/svg+xml,' + encodeURIComponent(window.QR.toSvg(st.otpauth_uri));
+        const code = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, required: true, pattern: '[0-9 ]{6,7}' });
+        const form = h('form', { class: 'stack', on: { submit: async (ev) => {
+          ev.preventDefault(); err.textContent = '';
+          try {
+            const out = await api('POST', '/me/two-factor/confirm', { code: code.value });
+            state.me = await api('GET', '/me');
+            screen('Two-step sign in is on', ...recoveryList(out.recovery_codes),
+              h('p', null, h('a', { class: 'button', href: '#/', text: 'I saved them, continue' })));
+          } catch (e) { showError(err, e); code.value = ''; code.focus(); }
+        } } },
+        h('ol', null,
+          h('li', { text: 'Open your authenticator app and add an account by scanning this code.' }),
+          h('li', { text: 'Type the 6 digit code the app shows, then press Turn on.' })),
+        h('div', { class: 'qr-box' }, img),
+        h('p', { class: 'muted small' }, 'Cannot scan? Enter this key in the app by hand: ', h('code', { text: st.secret.replace(/(.{4})/g, '$1 ').trim() })),
+        field('Code from the app', code), err, h('button', { type: 'submit', text: 'Turn on' }));
+        screen('Turn on two-step sign in', form);
+        code.focus();
+      } } });
+      return screen('Your account', ...head, h('p', { text: 'Two-step sign in is off for your account.' }), err, begin);
+    }
+    const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+    const offCode = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 11, required: true });
+    const newCode = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, required: true });
+    const renew = h('form', { class: 'stack', on: { submit: async (ev) => {
+      ev.preventDefault(); err.textContent = '';
+      try { const out = await api('POST', '/me/two-factor/recovery-codes', { code: newCode.value }); screen('New recovery codes', ...recoveryList(out.recovery_codes), h('p', null, h('a', { class: 'button', href: '#/account', text: 'Done' }))); } catch (e) { showError(err, e); }
+    } } }, h('h3', { text: 'New recovery codes' }), field('Current code from the app', newCode, 'Your old recovery codes stop working.'), h('button', { type: 'submit', class: 'secondary', text: 'Make new codes' }));
+    const off = tf.required ? h('p', { class: 'muted small', text: 'Your shop requires two-step sign in, so it stays on. If you lose your phone, use a recovery code or ask an admin to reset it.' })
+      : h('form', { class: 'stack', on: { submit: async (ev) => {
+        ev.preventDefault(); err.textContent = '';
+        try { await api('POST', '/me/two-factor/disable', { password: pw.value, code: offCode.value }); state.me = await api('GET', '/me'); showAccount(); } catch (e) { showError(err, e); }
+      } } }, h('h3', { text: 'Turn off' }), field('Password', pw), field('Code from the app, or a recovery code', offCode), h('button', { type: 'submit', class: 'danger', text: 'Turn off two-step sign in' }));
+    screen('Your account', ...head,
+      h('p', { text: `Two-step sign in is on since ${dayText(tf.enabled_at)}. Recovery codes left: ${tf.recovery_codes_left} of 10.` }),
+      tf.recovery_codes_left <= 3 ? h('p', { class: 'notice', text: 'You are running low on recovery codes. Make new ones below.' }) : null,
+      err, renew, off);
+  }
 
   // ---------- dashboard
 
@@ -714,22 +802,29 @@
       warn.hidden = typed.box.checked;
       typed.box.addEventListener('change', () => { warn.hidden = typed.box.checked; });
       const days = h('input', { type: 'number', min: 0, max: 3650, value: String(st.client_details_days || 0) });
-      return settingsScreen(tab, h('form', { class: 'stack', on: { submit: (ev) => { ev.preventDefault(); put({ shop_name: name.value, link_hours: Number(hours.value), allow_typed_signature: typed.box.checked, client_details_days: Number(days.value) }); } } },
+      const req2 = tickBox('Require two-step sign in for every staff member', st.require_two_factor);
+      return settingsScreen(tab, h('form', { class: 'stack', on: { submit: (ev) => { ev.preventDefault(); put({ shop_name: name.value, link_hours: Number(hours.value), allow_typed_signature: typed.box.checked, client_details_days: Number(days.value), require_two_factor: req2.box.checked }); } } },
         field('Shop name', name, 'Shown to customers on the sign page and on PDF copies.'),
         field('Signing links work for (hours)', hours, '48 by default. A link always works only once.'),
         typed.node, warn,
         field('Blank IP addresses and browser details after (days)', days, '0 keeps them. The audit trail still checks after blanking.'),
+        req2.node, h('p', { class: 'muted small' }, 'Staff without it can only open their account page until they turn it on. Turn it on for yourself first, on ', h('a', { href: '#/account', text: 'your account page' }), '. API keys are not affected.'),
         err, h('button', { type: 'submit', text: 'Save' }), ok));
     }
 
     if (tab === 'staff') {
       const users = await api('GET', '/users');
-      const list = h('table', { class: 'list' }, h('thead', null, h('tr', null, ['Name', 'Email', 'Role', 'Active', ''].map((t) => h('th', { text: t })))),
+      const list = h('table', { class: 'list' }, h('thead', null, h('tr', null, ['Name', 'Email', 'Role', 'Active', 'Two-step sign in', ''].map((t) => h('th', { text: t })))),
         h('tbody', null, users.map((u) => {
           const role = h('select', { 'aria-label': `Role for ${u.name}` }, ['tech', 'manager', 'admin'].map((r) => h('option', { value: r, text: r, selected: r === u.role ? true : null })));
           const active = h('input', { type: 'checkbox', 'aria-label': `${u.name} can sign in` });
           active.checked = u.active;
-          return h('tr', null, h('td', { text: u.name }), h('td', { text: u.email }), h('td', null, role), h('td', null, active),
+          const reset = u.two_factor && u.id !== state.me.id ? h('button', { type: 'button', class: 'link', text: 'Reset', 'aria-label': `Reset two-step sign in for ${u.name}`, on: { click: async () => {
+            err.textContent = '';
+            if (!window.confirm(`Reset two-step sign in for ${u.name}? Do this only if they lost their phone. They are signed out everywhere and set it up again.`)) return;
+            try { await api('POST', `/users/${u.id}/two-factor/reset`); showSettings('staff'); } catch (e) { showError(err, e); }
+          } } }) : null;
+          return h('tr', null, h('td', { text: u.name }), h('td', { text: u.email }), h('td', null, role), h('td', null, active), h('td', null, u.two_factor ? 'On ' : 'Off', reset),
             h('td', null, h('button', { type: 'button', class: 'secondary', text: 'Save', on: { click: async () => {
               err.textContent = '';
               try { await api('PUT', `/users/${u.id}`, { role: role.value, active: active.checked }); saved(ok); } catch (e) { showError(err, e); }

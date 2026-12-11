@@ -172,6 +172,17 @@ const MIGRATIONS = [
     id INTEGER PRIMARY KEY, signing_id INTEGER REFERENCES signings(id), sync_id TEXT UNIQUE NOT NULL,
     body TEXT NOT NULL, reason TEXT NOT NULL, received_at TEXT NOT NULL);
   `,
+  // 10: two-step sign in for staff (phase 4). totp_pending holds a new secret until its first code
+  // is confirmed; totp_last_step stops a code being used twice. Recovery codes are kept as hashes.
+  `
+  ALTER TABLE users ADD COLUMN totp_secret TEXT;
+  ALTER TABLE users ADD COLUMN totp_pending TEXT;
+  ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN totp_enabled_at TEXT;
+  CREATE TABLE recovery_codes (
+    id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), code_hash TEXT NOT NULL, used_at TEXT);
+  CREATE INDEX recovery_codes_user ON recovery_codes (user_id);
+  `,
 ];
 
 function migrate() {

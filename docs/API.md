@@ -21,13 +21,20 @@ The table below is checked by `test/api-docs.test.js`: a route in the code that 
 |---|---|---|
 | `GET /api/status` | public | Whether setup is needed, the shop name, the app version, whether email is set up |
 | `POST /api/setup` | public | First run: create the shop and its admin account (with `setup_code` when SETUP_CODE is set) |
-| `POST /api/login` | public | Sign in with `email` and `password` |
+| `POST /api/login` | public | Sign in with `email` and `password`. With two-step sign in on, the answer is `two_factor_required` and a 5 minute `ticket` instead of a session |
 | `POST /api/logout` | tech | Sign out and end the session |
+| `POST /api/login/two-factor` | public | Second sign in step: `ticket` from `POST /api/login` and `code` (6 digits, or a recovery code) |
 | `GET /api/me` | tech | The signed in staff member or key |
+| `GET /api/me/two-factor` | tech | Whether two-step sign in is on for you, recovery codes left, and whether the shop requires it |
+| `POST /api/me/two-factor/start` | tech | Start two-step sign in: returns a new `secret` and `otpauth_uri` for your authenticator app |
+| `POST /api/me/two-factor/confirm` | tech | Finish setup with the first `code`: returns 10 recovery codes, shown once |
+| `POST /api/me/two-factor/disable` | tech | Turn two-step sign in off: `password` and `code` |
+| `POST /api/me/two-factor/recovery-codes` | tech | New recovery codes with a current `code`; the old ones stop working |
 | `GET /api/dashboard` | tech | Counts, the waiting list and the parts supplier panel data |
 | `GET /api/users` | tech | Staff accounts |
 | `POST /api/users` | admin | Add a staff account: `name`, `email`, `password`, `role` |
 | `PUT /api/users/:id` | admin | Change a staff account: `name`, `email`, `password`, `role`, `active` |
+| `POST /api/users/:id/two-factor/reset` | admin | Turn off two-step sign in for another staff member who lost their phone |
 | `GET /api/api-keys` | admin | API keys (never the key itself) |
 | `POST /api/api-keys` | admin | Create a key: `name`, `read_only`. The key is returned once |
 | `DELETE /api/api-keys/:id` | admin | Revoke a key |
@@ -61,9 +68,9 @@ The table below is checked by `test/api-docs.test.js`: a route in the code that 
 | `DELETE /api/kiosks/:id` | manager | Revoke a kiosk tablet |
 | `GET /api/kiosk/me` | kiosk | The kiosk's own details and wording |
 | `GET /api/kiosk/next` | kiosk | The next signing for this tablet, with a fresh link token |
-| `POST /api/kiosk/leave` | kiosk | Leave kiosk mode with a staff `email` and `password` |
+| `POST /api/kiosk/leave` | kiosk | Leave kiosk mode with a staff `email` and `password`, plus `code` when that staff member uses two-step sign in |
 | `GET /api/settings` | admin | Settings. Secrets show only as set or not set |
-| `PUT /api/settings` | admin | Change settings: `shop_name`, `link_hours`, `allow_typed_signature`, `client_details_days`, `email` {from, reply_to, send_copy, api_key}, `openrepairpos` {url, api_key}, `limits`. A secret sent as "" is removed |
+| `PUT /api/settings` | admin | Change settings: `shop_name`, `link_hours`, `allow_typed_signature`, `client_details_days`, `require_two_factor` (you need two-step sign in on yourself first), `email` {from, reply_to, send_copy, api_key}, `openrepairpos` {url, api_key}, `limits`. A secret sent as "" is removed |
 | `GET /api/webhooks` | admin | Webhooks and the list of events |
 | `POST /api/webhooks` | admin | Add a webhook: `url`, `events`. The signing secret is returned once |
 | `PUT /api/webhooks/:id` | admin | Change `url`, `events`, or pause and resume with `active` |

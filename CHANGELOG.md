@@ -6,6 +6,8 @@ All notable changes to this project are listed here. Dates are in UTC.
 
 ### Added
 - The Deploy to Cloudflare setup page now explains each value: descriptions for SETUP_CODE, PASSWORD_ITERATIONS and the SHOP database in package.json, and a .dev.vars.example so the page asks for a setup code. The README install steps follow the new page.
+- Two-step sign in for staff: a 6 digit code from any authenticator app (TOTP) after the password, ten single use recovery codes, an account page to turn it on or off and make new codes, an admin reset for a lost phone, and a shop setting to require it for every staff member. Leaving kiosk mode asks for the code too. Wrong codes are limited per staff member. Database migration 10. Four new audit event types. The secret and recovery codes are left out of the full export.
+- test/two-factor.test.js: the RFC 6238 and RFC 4226 test vectors, both sign in steps, code reuse, clock drift, ticket expiry and forgery, the wrong code limit, recovery codes, the kiosk, the admin reset, the shop requirement and that no secret leaves the app.
 - test/deploy-config.test.js checks that every binding, var and secret has a description, that the setup code never ships with a value and that .dev.vars stays out of git.
 
 ## 0.1.0 (2026-12-09)

@@ -272,6 +272,8 @@ const EVENT_NAMES = Object.freeze({
   'copy.downloaded': 'Copy downloaded', 'offline.synced': 'Synced after offline signing', 'signing.voided': 'Signing voided',
   'signing.expired': 'Link expired', 'pos.attached': 'Note added to the repair ticket', 'privacy.trimmed': 'Client details trimmed',
   'note.added': 'Staff note added', 'kiosk.added': 'Tablet added', 'kiosk.revoked': 'Tablet removed',
+  'user.two_factor_on': 'Two-step sign in turned on', 'user.two_factor_off': 'Two-step sign in turned off',
+  'user.recovery_code_used': 'Recovery code used', 'user.recovery_codes_made': 'New recovery codes made',
 });
 const eventName = (type) => EVENT_NAMES[type] || type;
 

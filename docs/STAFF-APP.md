@@ -8,6 +8,19 @@ The templates in this app are a starting point, not legal advice. We do not clai
 
 The first person to open a new copy becomes the admin. They enter the shop name, their name, an email and a password. If you set `SETUP_CODE` when you deployed, the setup screen asks for it, so nobody else can take the first account. After that, staff sign in with their email and password. Repeated wrong passwords are slowed down (see `src/limits.js`).
 
+### Two-step sign in
+
+Each staff member can turn on two-step sign in from their account page (click your name at the top right). They scan a QR code with any authenticator app that supports time based codes, type the first 6 digit code, and get ten recovery codes, shown once. From then on, signing in asks for the password and then a code from the app, or one recovery code if the phone is lost. The kiosk screen asks for the code too when a staff member leaves kiosk mode.
+
+- A code works for its 30 second step and one step either side, and never twice.
+- Five wrong codes in 15 minutes pause sign in for that staff member (`two_factor_user` in `src/limits.js`).
+- Turning it on signs that staff member out on every other device. Turning it off needs the password and a code.
+- Admins see who has it on in Settings, Staff, and can reset it for someone who lost their phone. That signs them out everywhere.
+- Admins can require it for every staff member in Settings, Shop, once it is on for their own account. Staff without it can then only open their account page until they turn it on. API keys are not affected.
+- The secret and the recovery codes stay in the shop's own database (recovery codes only as a hash) and never appear in answers after setup, in audit events or in the full export.
+
+Audit events: user.two_factor_on, user.two_factor_off (with by: self or admin), user.recovery_code_used and user.recovery_codes_made. Their data holds the user id only.
+
 The menu shows Dashboard, New signing, Signings, Templates and Kiosk to every staff member, and Settings to admins.
 
 ## Dashboard

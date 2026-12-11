@@ -30,6 +30,8 @@ const TYPES = Object.freeze([
   'user.created', 'user.updated', 'apikey.created', 'apikey.revoked',
   // Kiosk tablets, added 2026-12-03 (MVP item 9).
   'kiosk.added', 'kiosk.revoked',
+  // Two-step sign in for staff, added 2026-12-11 (phase 4). Data holds the user id only.
+  'user.two_factor_on', 'user.two_factor_off', 'user.recovery_code_used', 'user.recovery_codes_made',
 ]);
 
 const LIMIT_UA = 400;

@@ -22,9 +22,10 @@ const DEFAULTS = Object.freeze({
   kiosk_token: [300, 10 * MIN], // kiosk requests per kiosk; the idle screen asks about every 5 seconds
   kiosk_ip: [600, 10 * MIN], // kiosk requests per IP address, any token
   api_key: [300, MIN],
+  two_factor_user: [5, 15 * MIN], // wrong two-step codes per staff member, any address
 });
 
-const MESSAGES = { login_email_ip: 'Too many attempts. Try again in 15 minutes.', login_ip: 'Too many attempts. Try again later.' };
+const MESSAGES = { two_factor_user: 'Too many wrong codes. Try again in 15 minutes.', login_email_ip: 'Too many attempts. Try again in 15 minutes.', login_ip: 'Too many attempts. Try again later.' };
 
 function limitOf(name) {
   const d = DEFAULTS[name];

@@ -87,12 +87,13 @@
     clearTimeout(timer);
     const email = el('input', { type: 'email', id: 'leave-email', autocomplete: 'username', required: true });
     const password = el('input', { type: 'password', id: 'leave-password', autocomplete: 'current-password', required: true });
+    const code = el('input', { id: 'leave-code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 11 });
     const err = el('p', { class: 'error', role: 'alert' });
     const form = el('form', { class: 'leave stack', onsubmit: async (ev) => {
       ev.preventDefault();
       err.textContent = '';
-      const r = await api('POST', '/leave', { email: email.value, password: password.value });
-      password.value = '';
+      const r = await api('POST', '/leave', { email: email.value, password: password.value, code: code.value || undefined });
+      password.value = ''; code.value = '';
       if (r.ok) {
         try { localStorage.removeItem(KEY); } catch (e) { /* nothing kept */ }
         location.replace('/#/kiosk');
@@ -102,6 +103,7 @@
     } },
     el('div', { class: 'field' }, el('label', { for: 'leave-email', text: 'Email' }), email),
     el('div', { class: 'field' }, el('label', { for: 'leave-password', text: 'Password' }), password),
+    el('div', { class: 'field' }, el('label', { for: 'leave-code', text: 'Code from your authenticator app, if you use two-step sign in' }), code),
     err,
     el('div', { class: 'row' },
       el('button', { type: 'submit', text: 'Leave kiosk mode' }),

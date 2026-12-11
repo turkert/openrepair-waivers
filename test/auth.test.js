@@ -167,6 +167,14 @@ const MATRIX = [
   ['POST', '/login', { none: 401 }], // public, but an empty body is a wrong email or password
   ['POST', '/logout', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/me', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  // Two-step sign in (phase 4). The second login step is public but needs a ticket.
+  ['POST', '/login/two-factor', { none: 401 }],
+  ['GET', '/me/two-factor', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/me/two-factor/start', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/me/two-factor/confirm', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/me/two-factor/disable', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/me/two-factor/recovery-codes', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/users/:id/two-factor/reset', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
   ['GET', '/dashboard', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/users', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/users', { none: 401, tech: 403, manager: 403, admin: 'ok' }],

@@ -62,6 +62,7 @@ function read() {
       ready: posReady(),
     },
     client_details_days: Number(settingGet('client_details_days')) || 0,
+    require_two_factor: onOff('require_two_factor', false),
     limits: Object.fromEntries(Object.keys(limits.DEFAULTS).map((k) => [k, limits.limitOf(k).max])),
   };
 }
@@ -89,6 +90,10 @@ function update(body) {
       if (!Number.isInteger(n) || n < 0 || n > 3650) throw new AppError('Keep client details for 0 to 3650 days (0 keeps them)');
       settingSet('client_details_days', String(n));
     }
+    if (b.require_two_factor !== undefined) {
+      if (typeof b.require_two_factor !== 'boolean') throw new AppError('require_two_factor must be true or false');
+      settingSet('require_two_factor', b.require_two_factor ? '1' : '0');
+    }
     const e = b.email;
     if (e !== undefined) {
       if (!e || typeof e !== 'object') throw new AppError('email must be an object');
@@ -115,7 +120,7 @@ function update(body) {
       for (const [k, v] of Object.entries(b.limits)) limits.setLimit(k, v);
     }
     for (const k of Object.keys(b)) {
-      if (!['shop_name', 'link_hours', 'allow_typed_signature', 'client_details_days', 'email', 'openrepairpos', 'limits'].includes(k)) throw new AppError(`Unknown setting ${k}`);
+      if (!['shop_name', 'link_hours', 'allow_typed_signature', 'client_details_days', 'require_two_factor', 'email', 'openrepairpos', 'limits'].includes(k)) throw new AppError(`Unknown setting ${k}`);
     }
     return read();
   });

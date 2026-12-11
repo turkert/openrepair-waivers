@@ -7,6 +7,7 @@ const { AppError } = require('./errors');
 const { now } = require('./clock');
 const limits = require('./limits');
 const audit = require('./audit');
+const twofactor = require('./twofactor');
 
 const ROLES = ['admin', 'manager', 'tech'];
 const RANK = { tech: 1, manager: 2, admin: 3 };
@@ -43,7 +44,8 @@ const dummyHash = () => (dummy ||= `pbkdf2$${iterations()}$${'0'.repeat(32)}$${'
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const sign = (v) => crypto.createHmac('sha256', secret()).update(v).digest('base64url');
-const publicUser = (u) => (u ? { id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active } : null);
+const publicUser = (u) => (u ? { id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active, two_factor: !!u.totp_secret } : null);
+twofactor.setSigner((v) => crypto.createHmac('sha256', secret()).update(`two-factor|${v}`).digest('base64url'));
 
 // Session token: userId.sessionVersion.expiry.signature. Raising a user's session_version
 // (sign out, password or role change, deactivation) ends all of that user's sessions.
@@ -64,6 +66,7 @@ function readSession(token) {
   if (!u || u.session_version !== Number(parts[1])) return null;
   return publicUser(u);
 }
+const readSessionUser = (id) => publicUser(get('SELECT * FROM users WHERE id = ?', id));
 function endSessions(userId) { run('UPDATE users SET session_version = session_version + 1 WHERE id = ?', userId); }
 
 const needsSetup = () => get('SELECT COUNT(*) AS n FROM users').n === 0;
@@ -85,7 +88,7 @@ function login(email, password, ip = '') {
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-function listUsers() { return all('SELECT id, name, email, role, active, created_at FROM users ORDER BY id').map((u) => ({ ...u, active: !!u.active })); }
+function listUsers() { return all('SELECT id, name, email, role, active, created_at, totp_secret IS NOT NULL AS two_factor FROM users ORDER BY id').map((u) => ({ ...u, active: !!u.active, two_factor: !!u.two_factor })); }
 function saveUser({ name, email, password, role, active } = {}, id = null, who = null) {
   if (role !== undefined && !ROLES.includes(role)) throw new AppError(`Role must be one of ${ROLES.join(', ')}`);
   if (email !== undefined && !EMAIL.test(String(email))) throw new AppError('Please enter a valid email address');
@@ -161,6 +164,6 @@ function checkApiKey(key) {
 }
 
 module.exports = {
-  ROLES, RANK, KEY_PREFIX, makeSession, readSession, endSessions, needsSetup, login,
+  ROLES, RANK, KEY_PREFIX, makeSession, readSession, readSessionUser, endSessions, needsSetup, login,
   listUsers, saveUser, createApiKey, listApiKeys, revokeApiKey, checkApiKey, hashPassword, checkPassword, forgetSecret,
 };

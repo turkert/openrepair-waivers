@@ -74,7 +74,7 @@ It also runs on Node.js 22.5 or newer on the shop's own computer, with the data 
 - The shop sets how long IP addresses and browser details are kept before they are blanked. Blanking does not break the chain.
 
 ### Staff
-- Unlimited users with tech, manager and admin roles, managed in Settings, Staff. Login throttling. API keys, with a read only option. Kiosk tablets with their own keys, listed and revoked by managers.
+- Unlimited users with tech, manager and admin roles, managed in Settings, Staff. Login throttling. Two-step sign in with any authenticator app and recovery codes, which an admin can require for every staff member. API keys, with a read only option. Kiosk tablets with their own keys, listed and revoked by managers.
 
 ### Connectors
 - **Email:** the shop's own Resend key. Sends the signing link and the signed copy.
@@ -93,7 +93,7 @@ Staff screens link to the Parts4Cells catalog (a wholesale phone parts supplier)
 
 ## We're working on it
 
-SMTP email when self hosting, device condition record with photos, SMS with the shop's own Twilio key or an SMS webhook, expiry and re sign prompts for returning customers, two factor login, conditional logic in templates, multiple signers, more languages with a bundled font for PDFs, bulk PDF export, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
+SMTP email when self hosting, device condition record with photos, SMS with the shop's own Twilio key or an SMS webhook, expiry and re sign prompts for returning customers, single sign on with the shop's own identity provider, conditional logic in templates, multiple signers, more languages with a bundled font for PDFs, bulk PDF export, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
 
 ## Things not to claim
 

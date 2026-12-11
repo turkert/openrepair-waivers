@@ -13,6 +13,7 @@ const V = require('./verify');
 const ST = require('./settings');
 const CN = require('./connectors');
 const EX = require('./exports');
+const TF = require('./twofactor');
 const { tx, settingGet, settingSet } = require('./db');
 const { AppError, friendlyError } = require('./errors');
 const { VERSION } = require('./version');
@@ -56,15 +57,36 @@ add('POST', '/setup', 'public', (c) => {
   c.login(u.id);
   return u;
 });
-add('POST', '/login', 'public', (c) => { const u = A.login(c.body.email, c.body.password, c.ip); c.login(u.id); return u; });
+// With two-step sign in on, the password step gives a short ticket, not a session.
+add('POST', '/login', 'public', (c) => {
+  const u = A.login(c.body.email, c.body.password, c.ip);
+  if (u.two_factor) return { two_factor_required: true, ticket: TF.makeTicket(u.id) };
+  c.login(u.id);
+  return u;
+});
+add('POST', '/login/two-factor', 'public', (c) => {
+  limits.check('login_ip', c.ip);
+  const u = TF.readTicket(c.body.ticket);
+  if (!u) { limits.add('login_ip', c.ip); throw new AppError('Your sign in timed out. Enter your email and password again.', 401); }
+  TF.checkSecondStep(u, c.body.code, { id: u.id, role: u.role, ...c.client });
+  c.login(u.id);
+  return A.readSessionUser(u.id);
+});
 add('POST', '/logout', 'tech', (c) => { if (c.user.id) A.endSessions(c.user.id); c.logout(); return { ok: true }; });
 
 // ---- signed in
-add('GET', '/me', 'tech', (c) => c.user);
+add('GET', '/me', 'tech', (c) => (c.user.id ? { ...c.user, two_factor_setup_required: TF.required() && !c.user.two_factor } : c.user));
+// Two-step sign in for the signed in staff member (phase 4).
+add('GET', '/me/two-factor', 'tech', (c) => TF.status(c.user));
+add('POST', '/me/two-factor/start', 'tech', (c) => TF.start(c.user));
+add('POST', '/me/two-factor/confirm', 'tech', (c) => { const out = TF.confirm(c.user, c.body.code, c.who); c.login(c.user.id); return out; });
+add('POST', '/me/two-factor/disable', 'tech', (c) => { const out = TF.disable(c.user, c.body, c.who, A.checkPassword); c.login(c.user.id); return out; });
+add('POST', '/me/two-factor/recovery-codes', 'tech', (c) => TF.renewRecoveryCodes(c.user, c.body.code, c.who));
 add('GET', '/dashboard', 'tech', (c) => SG.dashboard(c.query));
 add('GET', '/users', 'tech', () => A.listUsers());
 add('POST', '/users', 'admin', (c) => A.saveUser(c.body, null, c.who));
 add('PUT', '/users/:id', 'admin', (c) => { const u = A.saveUser(c.body, c.id, c.who); if (c.user.id === c.id) c.login(c.id); return u; });
+add('POST', '/users/:id/two-factor/reset', 'admin', (c) => TF.adminReset(c.id, c.who));
 add('GET', '/api-keys', 'admin', () => A.listApiKeys());
 add('POST', '/api-keys', 'admin', (c) => A.createApiKey(c.body, c.who));
 add('DELETE', '/api-keys/:id', 'admin', (c) => A.revokeApiKey(c.id, c.who));
@@ -115,6 +137,10 @@ add('GET', '/kiosk/me', 'kiosk', (c) => K.me(c.kiosk));
 add('GET', '/kiosk/next', 'kiosk', (c) => K.next(c.kiosk, SG.renewForKiosk));
 add('POST', '/kiosk/leave', 'kiosk', (c) => {
   const u = A.login(c.body.email, c.body.password, c.ip);
+  if (u.two_factor) {
+    if (!c.body.code) throw new AppError('Enter the code from your authenticator app', 401, {}, { two_factor_required: true });
+    TF.checkSecondStep(u, c.body.code, { ...u, ...c.client });
+  }
   K.leave(c.kiosk, u, { ...u, ...c.client });
   c.login(u.id);
   return { ok: true };
@@ -122,7 +148,11 @@ add('POST', '/kiosk/leave', 'kiosk', (c) => {
 
 // ---- settings (MVP items 13 to 16). Secrets are never returned, only whether they are set.
 add('GET', '/settings', 'admin', () => ST.read());
-add('PUT', '/settings', 'admin', (c) => ST.update(c.body));
+add('PUT', '/settings', 'admin', (c) => {
+  // Requiring two-step sign in starts with the admin who turns it on, so nobody locks the shop out.
+  if (c.body.require_two_factor === true && !TF.isOn(c.user.id)) throw new AppError('Turn on two-step sign in for your own account first', 409);
+  return ST.update(c.body);
+});
 
 // ---- webhooks (MVP item 14) and the delivery log for every connector
 add('GET', '/webhooks', 'admin', () => ({ events: CN.EVENTS, webhooks: CN.listWebhooks() }));
@@ -216,6 +246,9 @@ async function handleApi(request, path, ip = '') {
       if (!c.user) return json({ error: 'Not signed in' }, 401);
       if (c.user.read_only && request.method !== 'GET') return json({ error: 'This API key is read only' }, 403);
       if (A.RANK[c.user.role] < A.RANK[route.access]) return json({ error: `Requires ${route.access} role` }, 403);
+      if (!bearer && c.user.id && !c.user.two_factor && TF.required() && !TF.ALLOWED_WHILE_MISSING.includes(`${route.method} ${route.path}`)) {
+        return json({ error: 'Your shop requires two-step sign in. Turn it on from your account page first.', two_factor_setup_required: true }, 403);
+      }
       if (!bearer && request.method !== 'GET' && !sameOrigin(request, url)) return json({ error: 'Cross-site request blocked' }, 403);
       c.who = { ...c.user, ...c.client };
     } else if (request.method !== 'GET' && !sameOrigin(request, url)) return json({ error: 'Cross-site request blocked' }, 403);

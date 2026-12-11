@@ -1,7 +1,7 @@
 // Exports (MVP item 17): the signings archive as CSV, and a full JSON export of everything the shop
 // owns, so its data is never locked in. Managers and admins only; each export writes export.created.
 //
-// The full export holds every table except secrets: no password hashes, API key hashes, kiosk key
+// The full export holds every table except secrets: no password hashes, two-step secrets or recovery codes, API key hashes, kiosk key
 // hashes, link token hashes, webhook secrets, email or OpenRepairPOS keys, and no rate limit
 // counters. checkExport() (also: npm run check-export -- file.json) re-hashes every sealed record
 // and walks the whole audit chain from the export alone, so anyone can check an export without the
@@ -58,7 +58,7 @@ function signingsCsv(who) {
 const TABLES = Object.freeze({
   settings: [], templates: [], template_versions: [], template_drafts: [],
   signings: ['token_hash', 'visit_id'], signing_marks: [], records: [], signing_notes: [],
-  events: [], users: ['password_hash', 'session_version'], api_keys: ['key_hash'], kiosks: ['token_hash'],
+  events: [], users: ['password_hash', 'session_version', 'totp_secret', 'totp_pending', 'totp_last_step'], api_keys: ['key_hash'], kiosks: ['token_hash'],
   webhooks: ['secret'], offline_held: [],
 });
 const ORDER = { events: 'seq', settings: 'key', records: 'id' };
