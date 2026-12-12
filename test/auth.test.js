@@ -175,6 +175,12 @@ const MATRIX = [
   ['POST', '/me/two-factor/disable', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/me/two-factor/recovery-codes', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/users/:id/two-factor/reset', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
+  // Single sign-on (phase 4). Both browser steps are public and answer with a redirect, here back
+  // to the staff app because single sign-on is not set up.
+  ['GET', '/sso/start', { none: 'ok' }],
+  ['GET', '/sso/callback', { none: 'ok' }],
+  ['GET', '/sso/check', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
+  ['POST', '/users/:id/sso/unlink', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
   ['GET', '/dashboard', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/users', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/users', { none: 401, tech: 403, manager: 403, admin: 'ok' }],

@@ -8,6 +8,10 @@ The templates in this app are a starting point, not legal advice. We do not clai
 
 The first person to open a new copy becomes the admin. They enter the shop name, their name, an email and a password. If you set `SETUP_CODE` when you deployed, the setup screen asks for it, so nobody else can take the first account. After that, staff sign in with their email and password. Repeated wrong passwords are slowed down (see `src/limits.js`).
 
+### Single sign-on
+
+With single sign-on set up in Settings, Single sign-on, the sign in page shows a Sign in with button for the shop's own identity provider. Settings, Staff shows who is linked and lets an admin unlink someone. See docs/SSO.md.
+
 ### Two-step sign in
 
 Each staff member can turn on two-step sign in from their account page (click your name at the top right). They scan a QR code with any authenticator app that supports time based codes, type the first 6 digit code, and get ten recovery codes, shown once. From then on, signing in asks for the password and then a code from the app, or one recovery code if the phone is lost. The kiosk screen asks for the code too when a staff member leaves kiosk mode.

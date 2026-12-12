@@ -32,6 +32,8 @@ const TYPES = Object.freeze([
   'kiosk.added', 'kiosk.revoked',
   // Two-step sign in for staff, added 2026-12-11 (phase 4). Data holds the user id only.
   'user.two_factor_on', 'user.two_factor_off', 'user.recovery_code_used', 'user.recovery_codes_made',
+  // Single sign-on for staff, added 2026-12-12 (phase 4). Data holds the user id only.
+  'user.sso_linked', 'user.sso_unlinked',
 ]);
 
 const LIMIT_UA = 400;

@@ -74,7 +74,7 @@ It also runs on Node.js 22.5 or newer on the shop's own computer, with the data 
 - The shop sets how long IP addresses and browser details are kept before they are blanked. Blanking does not break the chain.
 
 ### Staff
-- Unlimited users with tech, manager and admin roles, managed in Settings, Staff. Login throttling. Two-step sign in with any authenticator app and recovery codes, which an admin can require for every staff member. API keys, with a read only option. Kiosk tablets with their own keys, listed and revoked by managers.
+- Unlimited users with tech, manager and admin roles, managed in Settings, Staff. Login throttling. Two-step sign in with any authenticator app and recovery codes, which an admin can require for every staff member. Single sign-on with the shop's own identity provider over OpenID Connect, optionally as the only way in for staff (admins keep their password). API keys, with a read only option. Kiosk tablets with their own keys, listed and revoked by managers.
 
 ### Connectors
 - **Email:** the shop's own Resend key. Sends the signing link and the signed copy.

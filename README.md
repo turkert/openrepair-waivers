@@ -20,7 +20,7 @@ No monthly fee, no per waiver fee, no limit on documents, devices or staff. You 
 | Proof | Every step is written to an append only, hash chained audit trail. Each signed record is sealed with the exact template version shown. A public verify page lets anyone check a record or a PDF copy without seeing personal data |
 | PDF | Signed copy with the signature, the audit summary and a verify code, plus an audit report |
 | Export | CSV export and a full JSON export of everything, with a checker that re-hashes every record. Your data is yours |
-| Staff | Unlimited users with tech, manager and admin roles, login throttling, two-step sign in with any authenticator app (an admin can require it for everyone), API keys |
+| Staff | Unlimited users with tech, manager and admin roles, login throttling, two-step sign in with any authenticator app (an admin can require it for everyone), single sign-on with your own identity provider (Google Workspace, Microsoft Entra ID, Okta and any OpenID Connect provider), API keys |
 | Connectors | Email with your own Resend key, webhooks signed with HMAC and retried for about 45 hours, a REST API, an MCP server so you can run it from ChatGPT or Claude, and a note on the OpenRepairPOS ticket |
 
 We're working on it: SMTP email when self hosting, device condition record with photos, SMS with your own Twilio key, expiry and re sign prompts, single sign on, conditional template logic, multiple signers, more languages, bulk PDF export, a website embed. See [docs/PRODUCT.md](docs/PRODUCT.md) for the full list.

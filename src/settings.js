@@ -11,6 +11,7 @@ const { get, run, tx, kvGet, kvSet, settingGet, settingSet } = require('./db');
 const { AppError } = require('./errors');
 const limits = require('./limits');
 const { checkUrl } = require('./outbound');
+const SSO = require('./sso');
 
 const SECRET = { resend_api_key: 'secret.resend_api_key', pos_api_key: 'secret.pos_api_key' };
 const ENV = { resend_api_key: 'RESEND_API_KEY' };
@@ -63,6 +64,7 @@ function read() {
     },
     client_details_days: Number(settingGet('client_details_days')) || 0,
     require_two_factor: onOff('require_two_factor', false),
+    sso: SSO.read(),
     limits: Object.fromEntries(Object.keys(limits.DEFAULTS).map((k) => [k, limits.limitOf(k).max])),
   };
 }
@@ -115,12 +117,13 @@ function update(body) {
       if (p.url !== undefined) settingSet('pos_url', cleanUrl(p.url, 'OpenRepairPOS address'));
       if (p.api_key !== undefined) setSecret('pos_api_key', p.api_key);
     }
+    if (b.sso !== undefined) SSO.update(b.sso);
     if (b.limits !== undefined) {
       if (!b.limits || typeof b.limits !== 'object') throw new AppError('limits must be an object');
       for (const [k, v] of Object.entries(b.limits)) limits.setLimit(k, v);
     }
     for (const k of Object.keys(b)) {
-      if (!['shop_name', 'link_hours', 'allow_typed_signature', 'client_details_days', 'require_two_factor', 'email', 'openrepairpos', 'limits'].includes(k)) throw new AppError(`Unknown setting ${k}`);
+      if (!['shop_name', 'link_hours', 'allow_typed_signature', 'client_details_days', 'require_two_factor', 'email', 'openrepairpos', 'sso', 'limits'].includes(k)) throw new AppError(`Unknown setting ${k}`);
     }
     return read();
   });
@@ -136,6 +139,6 @@ function emailReady() { return !!(secret('resend_api_key') && settingGet('email_
 function posReady() { return !!(settingGet('pos_url') && secret('pos_api_key')); }
 
 // Names of kv keys that must never leave the app (used by the full export).
-const SECRET_KV_KEYS = Object.values(SECRET);
+const SECRET_KV_KEYS = Object.values(SECRET).concat('secret.sso_client_secret');
 
 module.exports = { read, update, secret, emailReady, posReady, onOff, cleanUrl, SECRET_KV_KEYS, get };

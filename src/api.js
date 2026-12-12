@@ -14,6 +14,7 @@ const ST = require('./settings');
 const CN = require('./connectors');
 const EX = require('./exports');
 const TF = require('./twofactor');
+const SSO = require('./sso');
 const { tx, settingGet, settingSet } = require('./db');
 const { AppError, friendlyError } = require('./errors');
 const { VERSION } = require('./version');
@@ -41,6 +42,7 @@ add('GET', '/status', 'public', () => ({
   shop_name: settingGet('shop_name') || '',
   version: VERSION,
   email_ready: ST.emailReady(),
+  sso: SSO.ready() ? { enabled: true, label: SSO.buttonLabel(), required: SSO.required() } : { enabled: false },
 }));
 add('POST', '/setup', 'public', (c) => {
   limits.hit('setup_ip', c.ip);
@@ -72,6 +74,29 @@ add('POST', '/login/two-factor', 'public', (c) => {
   c.login(u.id);
   return A.readSessionUser(u.id);
 });
+// Single sign-on with the shop's own identity provider (phase 4, see src/sso.js and docs/SSO.md).
+// Both browser steps answer with a redirect; a failed sign in goes back to the staff app with a
+// short error code in the address fragment, never the provider's own text.
+const ssoFail = (e) => {
+  if (e && e.ssoCode) return { redirect: `/#sso-error=${e.ssoCode}` };
+  if (e && e.status === 429) return { redirect: '/#sso-error=too-many' };
+  return { redirect: '/#sso-error=provider' };
+};
+add('GET', '/sso/start', 'public', async (c) => {
+  try { limits.hit('sso_ip', c.ip); return await SSO.start(c.origin, c.secure); } catch (e) { return ssoFail(e); }
+});
+add('GET', '/sso/callback', 'public', async (c) => {
+  try {
+    limits.hit('sso_ip', c.ip);
+    const out = await SSO.callback(c.query, c.cookie(SSO.COOKIE), c.origin, c.client, TF.makeTicket);
+    c.clearCookie(SSO.COOKIE, '/api/sso');
+    if (out.ticket) return { redirect: `/#two-factor=${encodeURIComponent(out.ticket)}` };
+    c.login(out.userId);
+    return { redirect: '/#/' };
+  } catch (e) { c.clearCookie(SSO.COOKIE, '/api/sso'); return ssoFail(e); }
+});
+add('GET', '/sso/check', 'admin', () => SSO.check());
+add('POST', '/users/:id/sso/unlink', 'admin', (c) => SSO.unlink(c.id, c.who));
 add('POST', '/logout', 'tech', (c) => { if (c.user.id) A.endSessions(c.user.id); c.logout(); return { ok: true }; });
 
 // ---- signed in
@@ -201,6 +226,12 @@ function sameOrigin(request, url) {
 }
 const cookieOf = (req, name) => (req.headers.get('cookie') || '').split(';').map((x) => x.trim()).find((x) => x.startsWith(name + '='))?.slice(name.length + 1);
 
+const SET_COOKIE = 'Set-Cookie';
+function withCookies(res, cookies) {
+  for (const v of cookies.values()) res.headers.append(SET_COOKIE, v);
+  return res;
+}
+
 async function handleApi(request, path, ip = '') {
   const url = new URL(request.url);
   const route = routes.find((r) => r.method === request.method && r.re.test(path));
@@ -209,13 +240,17 @@ async function handleApi(request, path, ip = '') {
     return routes.some((r) => r.re.test(path)) ? json({ error: 'method_not_allowed' }, 405) : json({ error: 'not_found' }, 404);
   }
   const headers = {};
+  const cookies = new Map(); // Set-Cookie by cookie name, so a later call replaces an earlier one
   const secure = url.protocol === 'https:' ? '; Secure' : '';
   let params;
   try { params = Object.fromEntries(route.keys.map((k, i) => [k, decodeURIComponent(path.match(route.re)[i + 1])])); } catch { return json({ error: 'Bad request' }, 400); }
   const c = {
     params, ip, body: {}, query: Object.fromEntries(url.searchParams), origin: url.origin,
-    login: (id) => { headers['Set-Cookie'] = `${COOKIE}=${encodeURIComponent(A.makeSession(id))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${14 * 86400}${secure}`; },
-    logout: () => { headers['Set-Cookie'] = `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`; },
+    secure: !!secure,
+    login: (id) => { cookies.set(COOKIE, `${COOKIE}=${encodeURIComponent(A.makeSession(id))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${14 * 86400}${secure}`); },
+    logout: () => { cookies.set(COOKIE, `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`); },
+    cookie: (name) => cookieOf(request, name) || '',
+    clearCookie: (name, p) => { cookies.set(name, `${name}=; Path=${p}; HttpOnly; SameSite=Lax; Max-Age=0${secure}`); },
   };
   c.id = Number(params.id);
   // Where the request came from, for the audit trail. setup has no user yet, so it gets client only.
@@ -252,7 +287,12 @@ async function handleApi(request, path, ip = '') {
       if (!bearer && request.method !== 'GET' && !sameOrigin(request, url)) return json({ error: 'Cross-site request blocked' }, 403);
       c.who = { ...c.user, ...c.client };
     } else if (request.method !== 'GET' && !sameOrigin(request, url)) return json({ error: 'Cross-site request blocked' }, 403);
-    return fileOrJson(await route.fn(c), headers);
+    const out = await route.fn(c);
+    if (out && typeof out.redirect === 'string' && out.redirect) {
+      for (const [k, v] of Object.entries(out.cookies || {})) cookies.set(k, v);
+      return withCookies(new Response(null, { status: 302, headers: { ...headers, Location: out.redirect } }), cookies);
+    }
+    return withCookies(fileOrJson(out, headers), cookies);
   } catch (e) {
     const f = friendlyError(e);
     if (!f) { console.error('API error on', request.method, path, e && e.name); return json({ error: 'Server error' }, 500); }

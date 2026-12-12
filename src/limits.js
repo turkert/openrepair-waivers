@@ -23,6 +23,7 @@ const DEFAULTS = Object.freeze({
   kiosk_ip: [600, 10 * MIN], // kiosk requests per IP address, any token
   api_key: [300, MIN],
   two_factor_user: [5, 15 * MIN], // wrong two-step codes per staff member, any address
+  sso_ip: [30, 10 * MIN], // single sign-on starts and returns per IP address
 });
 
 const MESSAGES = { two_factor_user: 'Too many wrong codes. Try again in 15 minutes.', login_email_ip: 'Too many attempts. Try again in 15 minutes.', login_ip: 'Too many attempts. Try again later.' };

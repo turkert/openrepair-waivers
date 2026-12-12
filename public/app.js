@@ -79,6 +79,26 @@
 
   // ---------- start up and sign in
 
+  // What the staff app says after a single sign-on that did not work (codes from src/sso.js).
+  const SSO_ERRORS = {
+    'not-set-up': 'Single sign-on is not set up for this shop. Sign in with your email and password.',
+    expired: 'That sign in took too long. Try again.',
+    state: 'That sign in could not be matched to this browser. Try again from this page.',
+    provider: 'Your sign in provider did not finish the sign in. Try again, or ask your admin to check Settings, Single sign-on.',
+    denied: 'The sign in was cancelled at your provider.',
+    token: 'The answer from your sign in provider did not pass the checks. Ask your admin to check Settings, Single sign-on.',
+    'no-email': 'Your provider account has no email address this app can use. Ask your admin.',
+    'email-not-verified': 'Your provider has not verified your email address. Ask your admin.',
+    'no-account': 'There is no staff account with your email here. Ask your admin to add you in Settings, Staff.',
+    inactive: 'Your staff account is turned off. Ask your admin.',
+    'linked-elsewhere': 'Your staff account is linked to another provider account. Ask your admin to unlink it in Settings, Staff.',
+    'too-many': 'Too many sign in attempts. Try again in a few minutes.',
+  };
+  // A single sign-on comes back with #sso-error=code or #two-factor=ticket. Read it once, then
+  // clear it from the address bar so the ticket does not stay in the history.
+  const ssoReturn = /^#(sso-error|two-factor)=(.+)$/.exec(location.hash);
+  if (ssoReturn) history.replaceState(null, '', `${location.pathname}#/`);
+
   async function boot() {
     try {
       state.status = await api('GET', '/status');
@@ -90,7 +110,8 @@
     document.getElementById('shop-name').textContent = state.status.shop_name || '';
     if (state.status.setup_required) { showSetup(); return; }
     try { state.me = await api('GET', '/me'); } catch { state.me = null; }
-    if (!state.me) { showLogin(); return; }
+    if (!state.me && ssoReturn && ssoReturn[1] === 'two-factor') { let t = ''; try { t = decodeURIComponent(ssoReturn[2]); } catch { t = ''; } showSecondStep(t); return; }
+    if (!state.me) { showLogin(ssoReturn && ssoReturn[1] === 'sso-error' ? (SSO_ERRORS[ssoReturn[2]] || SSO_ERRORS.provider) : ''); return; }
     signedIn();
   }
 
@@ -134,9 +155,11 @@
     screen('Set up OpenRepair Waivers', h('p', { text: 'You are the first person here, so you will be the admin. Enter your shop name, your name, an email and a password.' }), form);
   }
 
-  function showLogin() {
+  function showLogin(message) {
     signedOut();
     const err = errorBox();
+    if (typeof message === 'string') err.textContent = message;
+    const sso = state.status && state.status.sso && state.status.sso.enabled ? state.status.sso : null;
     const email = h('input', { name: 'email', type: 'email', autocomplete: 'username', required: true });
     const pass = h('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true });
     const form = h('form', { class: 'stack', on: { submit: async (ev) => {
@@ -149,8 +172,12 @@
         state.me = r;
         signedIn();
       } catch (e) { showError(err, e); }
-    } } }, field('Email', email), field('Password', pass), err, h('button', { type: 'submit', text: 'Sign in' }));
-    screen('Sign in', form);
+    } } }, field('Email', email), field('Password', pass), sso ? null : err, h('button', { type: 'submit', class: sso ? 'secondary' : null, text: sso ? 'Sign in with password' : 'Sign in' }));
+    if (!sso) return screen('Sign in', form);
+    screen('Sign in',
+      h('p', null, h('a', { class: 'button', href: '/api/sso/start', text: sso.label })), err,
+      h('p', { class: 'muted small', text: sso.required ? 'Your shop signs in with single sign-on. Only admins can still use a password.' : 'Or sign in with your email and password.' }),
+      form);
   }
   // Second step for staff with two-step sign in on: a 6 digit code, or one recovery code.
   function showSecondStep(ticket) {
@@ -771,7 +798,7 @@
 
   // ---------- settings (admins). There is no parts supplier tab: Parts4Cells is built in.
 
-  const SETTINGS_TABS = [['shop', 'Shop'], ['staff', 'Staff'], ['email', 'Email'], ['pos', 'OpenRepairPOS'], ['webhooks', 'Webhooks'], ['keys', 'API keys and MCP'], ['deliveries', 'Deliveries'], ['data', 'Export and health']];
+  const SETTINGS_TABS = [['shop', 'Shop'], ['staff', 'Staff'], ['sso', 'Single sign-on'], ['email', 'Email'], ['pos', 'OpenRepairPOS'], ['webhooks', 'Webhooks'], ['keys', 'API keys and MCP'], ['deliveries', 'Deliveries'], ['data', 'Export and health']];
 
   function settingsScreen(tab, ...kids) {
     const nav = h('nav', { class: 'tabs row', 'aria-label': 'Settings' }, SETTINGS_TABS.map(([k, label]) => h('a', { href: `#/settings/${k}`, class: k === tab ? 'button' : 'button secondary', 'aria-current': k === tab ? 'page' : null, text: label })));
@@ -814,7 +841,7 @@
 
     if (tab === 'staff') {
       const users = await api('GET', '/users');
-      const list = h('table', { class: 'list' }, h('thead', null, h('tr', null, ['Name', 'Email', 'Role', 'Active', 'Two-step sign in', ''].map((t) => h('th', { text: t })))),
+      const list = h('table', { class: 'list' }, h('thead', null, h('tr', null, ['Name', 'Email', 'Role', 'Active', 'Two-step sign in', 'Single sign-on', ''].map((t) => h('th', { text: t })))),
         h('tbody', null, users.map((u) => {
           const role = h('select', { 'aria-label': `Role for ${u.name}` }, ['tech', 'manager', 'admin'].map((r) => h('option', { value: r, text: r, selected: r === u.role ? true : null })));
           const active = h('input', { type: 'checkbox', 'aria-label': `${u.name} can sign in` });
@@ -824,7 +851,12 @@
             if (!window.confirm(`Reset two-step sign in for ${u.name}? Do this only if they lost their phone. They are signed out everywhere and set it up again.`)) return;
             try { await api('POST', `/users/${u.id}/two-factor/reset`); showSettings('staff'); } catch (e) { showError(err, e); }
           } } }) : null;
-          return h('tr', null, h('td', { text: u.name }), h('td', { text: u.email }), h('td', null, role), h('td', null, active), h('td', null, u.two_factor ? 'On ' : 'Off', reset),
+          const unlink = u.sso ? h('button', { type: 'button', class: 'link', text: 'Unlink', 'aria-label': `Unlink single sign-on for ${u.name}`, on: { click: async () => {
+            err.textContent = '';
+            if (!window.confirm(`Unlink single sign-on for ${u.name}? Their next single sign-on links again by their verified email.`)) return;
+            try { await api('POST', `/users/${u.id}/sso/unlink`); showSettings('staff'); } catch (e) { showError(err, e); }
+          } } }) : null;
+          return h('tr', null, h('td', { text: u.name }), h('td', { text: u.email }), h('td', null, role), h('td', null, active), h('td', null, u.two_factor ? 'On ' : 'Off', reset), h('td', null, u.sso ? 'Linked ' : 'Not linked', unlink),
             h('td', null, h('button', { type: 'button', class: 'secondary', text: 'Save', on: { click: async () => {
               err.textContent = '';
               try { await api('PUT', `/users/${u.id}`, { role: role.value, active: active.checked }); saved(ok); } catch (e) { showError(err, e); }
@@ -837,8 +869,51 @@
         h('p', { class: 'muted small', text: 'Tech: start signings and add notes. Manager: also templates, kiosk tablets, void and the CSV export. Admin: everything, including settings.' }),
         h('form', { class: 'stack', on: { submit: async (ev) => {
           ev.preventDefault(); err.textContent = '';
-          try { await api('POST', '/users', { name: n.value, email: e.value, password: pw.value, role: r.value }); showSettings('staff'); } catch (x) { showError(err, x); }
-        } } }, field('Name', n), field('Email', e), field('Password (8 characters or more)', pw), field('Role', r), h('button', { type: 'submit', text: 'Add' })));
+          try { await api('POST', '/users', { name: n.value, email: e.value, password: pw.value || undefined, role: r.value }); showSettings('staff'); } catch (x) { showError(err, x); }
+        } } }, field('Name', n), field('Email', e), field('Password (8 characters or more)', pw, st.sso.ready ? 'Leave it empty for someone who will only use single sign-on.' : null), field('Role', r), h('button', { type: 'submit', text: 'Add' })));
+    }
+
+    if (tab === 'sso') {
+      const c = st.sso;
+      const on = tickBox('Turn on single sign-on', c.enabled);
+      const issuer = h('input', { value: c.issuer, placeholder: 'https://accounts.google.com', spellcheck: 'false' });
+      const client = h('input', { value: c.client_id, spellcheck: 'false', autocomplete: 'off' });
+      const secret = h('input', { type: 'password', autocomplete: 'off', placeholder: c.client_secret_set ? 'Saved. Paste a new secret to replace it.' : '' });
+      const label = h('input', { value: c.label, maxlength: 60, placeholder: 'your work account' });
+      const trust = tickBox('Trust the email from the provider even when it does not mark it as verified', c.trust_unverified_email);
+      const only = tickBox('Single sign-on is the only way in for staff (admins keep their password)', c.require_sso);
+      const callback = `${location.origin}${c.callback_path}`;
+      const found = h('div', { role: 'status' });
+      const runCheck = async () => {
+        found.replaceChildren(h('p', { class: 'muted small', text: 'Checking...' }));
+        try {
+          const r = await api('GET', '/sso/check');
+          found.replaceChildren(h('p', { text: r.ok ? 'The provider answered and its settings fit.' : 'The provider answered, with these points to look at:' }),
+            r.problems.length ? h('ul', null, r.problems.map((t) => h('li', { text: t }))) : null,
+            h('p', { class: 'muted small', text: `Issuer ${r.issuer}. Signing keys this app can use: ${r.signing_keys}.` }));
+        } catch (e) { found.replaceChildren(h('p', { class: 'error', text: e.message })); }
+      };
+      return settingsScreen(tab,
+        h('p', { text: c.ready ? 'Single sign-on is on. Staff see a sign in button for your provider on the sign in page.' : 'Staff can sign in with the account they already use for work, through your own identity provider: Google Workspace, Microsoft Entra ID, Okta, Auth0, Keycloak or any provider that supports OpenID Connect.' }),
+        h('ol', { class: 'small' },
+          h('li', { text: 'In your provider, register a new web application (OpenID Connect).' }),
+          h('li', null, 'Give it this redirect address: ', h('code', { text: callback })),
+          h('li', { text: 'Copy the issuer address, the client id and the client secret here, then press Check.' }),
+          h('li', { text: 'Add every staff member in Settings, Staff, with the same email they use at the provider. The first single sign-on links their provider account.' })),
+        h('form', { class: 'stack', on: { submit: (ev) => {
+          ev.preventDefault();
+          const body = { sso: { issuer: issuer.value, client_id: client.value, label: label.value, trust_unverified_email: trust.box.checked, enabled: on.box.checked, require_sso: on.box.checked && only.box.checked } };
+          if (secret.value) body.sso.client_secret = secret.value;
+          put(body, () => showSettings('sso'));
+        } } },
+        field('Issuer address', issuer, 'From your provider. Google: https://accounts.google.com. Microsoft: https://login.microsoftonline.com/your-tenant-id/v2.0.'),
+        field('Client id', client), field('Client secret', secret, 'Kept in your own database and never shown again.'),
+        field('Button name', label, 'The button says Sign in with this name.'),
+        on.node, only.node, h('p', { class: 'muted small', text: 'Admins can always sign in with their password, so a provider outage cannot lock your shop out.' }),
+        trust.node, h('p', { class: 'muted small', text: 'Leave this off unless your provider never marks emails as verified (some Microsoft setups). Turn it on only for a provider that you control.' }),
+        err, h('button', { type: 'submit', text: 'Save' }), ok),
+        h('p', null, h('button', { type: 'button', class: 'secondary', text: 'Check the provider', on: { click: runCheck } })), found,
+        c.client_secret_set ? h('p', null, h('button', { type: 'button', class: 'link', text: 'Remove the saved client secret', on: { click: () => put({ sso: { client_secret: '' } }, () => showSettings('sso')) } })) : null);
     }
 
     if (tab === 'email') {

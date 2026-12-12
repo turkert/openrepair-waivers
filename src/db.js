@@ -183,6 +183,13 @@ const MIGRATIONS = [
     id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), code_hash TEXT NOT NULL, used_at TEXT);
   CREATE INDEX recovery_codes_user ON recovery_codes (user_id);
   `,
+  // 11: single sign-on for staff (phase 4). sso_subject is the provider account linked on the first
+  // single sign-on (issuer and subject); one provider account belongs to one staff member at most.
+  `
+  ALTER TABLE users ADD COLUMN sso_subject TEXT;
+  ALTER TABLE users ADD COLUMN sso_linked_at TEXT;
+  CREATE UNIQUE INDEX users_sso_subject ON users (sso_subject);
+  `,
 ];
 
 function migrate() {

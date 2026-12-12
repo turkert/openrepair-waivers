@@ -52,7 +52,11 @@ const server = http.createServer(async (req, res) => {
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) headers.set(k, Array.isArray(v) ? v.join(', ') : v);
     const response = await handle(new Request(url, { method: req.method, headers, body }), serveAsset, ip);
-    res.writeHead(response.status, Object.fromEntries(response.headers));
+    // Every Set-Cookie line is kept: a Headers object folds them into one when turned into an object.
+    const out = Object.fromEntries([...response.headers].filter(([k]) => k !== 'set-cookie'));
+    const cookies = response.headers.getSetCookie();
+    if (cookies.length) out['Set-Cookie'] = cookies;
+    res.writeHead(response.status, out);
     res.end(Buffer.from(await response.arrayBuffer()));
     sendDue();
   } catch (e) {

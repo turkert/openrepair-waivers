@@ -8,6 +8,7 @@ const { now } = require('./clock');
 const limits = require('./limits');
 const audit = require('./audit');
 const twofactor = require('./twofactor');
+const sso = require('./sso');
 
 const ROLES = ['admin', 'manager', 'tech'];
 const RANK = { tech: 1, manager: 2, admin: 3 };
@@ -44,8 +45,9 @@ const dummyHash = () => (dummy ||= `pbkdf2$${iterations()}$${'0'.repeat(32)}$${'
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const sign = (v) => crypto.createHmac('sha256', secret()).update(v).digest('base64url');
-const publicUser = (u) => (u ? { id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active, two_factor: !!u.totp_secret } : null);
+const publicUser = (u) => (u ? { id: u.id, name: u.name, email: u.email, role: u.role, active: !!u.active, two_factor: !!u.totp_secret, sso: !!u.sso_subject } : null);
 twofactor.setSigner((v) => crypto.createHmac('sha256', secret()).update(`two-factor|${v}`).digest('base64url'));
+sso.setSigner((v) => crypto.createHmac('sha256', secret()).update(`sso|${v}`).digest('base64url'));
 
 // Session token: userId.sessionVersion.expiry.signature. Raising a user's session_version
 // (sign out, password or role change, deactivation) ends all of that user's sessions.
@@ -84,11 +86,14 @@ function login(email, password, ip = '') {
     throw new AppError('Wrong email or password', 401);
   }
   limits.clear('login_email_ip', ek); // a good login resets the count for this email and address
+  // With single sign-on as the only way in, a password still works for admins, so a provider
+  // outage cannot lock the shop out. Checked after the password, so it reveals nothing to a guesser.
+  if (sso.required() && u.role !== 'admin') throw new AppError(`Your shop signs in with single sign-on. Use ${sso.buttonLabel()} instead.`, 403, {}, { sso_required: true });
   return publicUser(u);
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-function listUsers() { return all('SELECT id, name, email, role, active, created_at, totp_secret IS NOT NULL AS two_factor FROM users ORDER BY id').map((u) => ({ ...u, active: !!u.active, two_factor: !!u.two_factor })); }
+function listUsers() { return all('SELECT id, name, email, role, active, created_at, totp_secret IS NOT NULL AS two_factor, sso_subject IS NOT NULL AS sso FROM users ORDER BY id').map((u) => ({ ...u, active: !!u.active, two_factor: !!u.two_factor, sso: !!u.sso })); }
 function saveUser({ name, email, password, role, active } = {}, id = null, who = null) {
   if (role !== undefined && !ROLES.includes(role)) throw new AppError(`Role must be one of ${ROLES.join(', ')}`);
   if (email !== undefined && !EMAIL.test(String(email))) throw new AppError('Please enter a valid email address');
@@ -118,9 +123,12 @@ function saveUser({ name, email, password, role, active } = {}, id = null, who =
     }
     return publicUser(get('SELECT * FROM users WHERE id = ?', id));
   }
-  if (!name || !email || !password) throw new AppError('Name, email and password are required');
-  if (get('SELECT 1 FROM users WHERE email = ?', email)) throw new AppError('A user with that email already exists');
-  const hash = hashPassword(String(password));
+  // With single sign-on ready, an admin may add a staff member without a password: they can then
+  // sign in only with single sign-on (the stored value is not a password hash, so no password fits).
+  const ssoOnly = !password && sso.ready() && who !== null;
+  if (!name || !email || (!password && !ssoOnly)) throw new AppError(sso.ready() ? 'Name and email are required' : 'Name, email and password are required');
+  if (get('SELECT 1 FROM users WHERE lower(email) = lower(?)', email)) throw new AppError('A user with that email already exists');
+  const hash = ssoOnly ? 'sso-only' : hashPassword(String(password));
   const newId = tx(() => {
     const r = run('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)', String(name).trim().slice(0, 100), String(email).trim(), hash, role || 'tech');
     audit.append('user.created', { who, data: { user_id: r.lastInsertRowid, role: role || 'tech' } });
