@@ -34,6 +34,9 @@ const TYPES = Object.freeze([
   'user.two_factor_on', 'user.two_factor_off', 'user.recovery_code_used', 'user.recovery_codes_made',
   // Single sign-on for staff, added 2026-12-12 (phase 4). Data holds the user id only.
   'user.sso_linked', 'user.sso_unlinked',
+  // Device condition record, added 2026-12-13 (phase 4). Data holds choices, counts and hashes,
+  // never the staff notes or a photo.
+  'condition.recorded', 'photo.added', 'photo.removed',
 ]);
 
 const LIMIT_UA = 400;

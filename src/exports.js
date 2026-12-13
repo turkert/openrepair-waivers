@@ -9,6 +9,7 @@
 const { all, get, kvGet, schemaVersion } = require('./db');
 const { now } = require('./clock');
 const { canonical, sha256 } = require('./canonical');
+const crypto = require('node:crypto');
 const audit = require('./audit');
 const { VERSION } = require('./version');
 
@@ -59,7 +60,7 @@ const TABLES = Object.freeze({
   settings: [], templates: [], template_versions: [], template_drafts: [],
   signings: ['token_hash', 'visit_id'], signing_marks: [], records: [], signing_notes: [],
   events: [], users: ['password_hash', 'session_version', 'totp_secret', 'totp_pending', 'totp_last_step'], api_keys: ['key_hash'], kiosks: ['token_hash'],
-  webhooks: ['secret'], offline_held: [],
+  webhooks: ['secret'], offline_held: [], condition_photos: [],
 });
 const ORDER = { events: 'seq', settings: 'key', records: 'id' };
 
@@ -114,6 +115,12 @@ function checkExport(data) {
   // Each record's sealing event is in the chain with the same hash.
   const sealed = new Map((t.events || []).filter((e) => e.type === 'record.sealed').map((e) => { const d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; return [d.record_id, d.record_hash]; }));
   for (const r of t.records || []) if (sealed.get(r.id) !== r.hash) problems.push(`Record ${r.id}: no matching record.sealed event`);
+  // Each device condition photo: the stored bytes still have the SHA-256 the record and events name.
+  for (const p of t.condition_photos || []) {
+    let ok = false;
+    try { ok = crypto.createHash('sha256').update(Buffer.from(p.data, 'base64')).digest('hex') === p.sha256; } catch { ok = false; }
+    if (!ok) problems.push(`Condition photo ${p.id}: bytes do not match their hash`);
+  }
   return { ok: problems.length === 0, records, events: last, head: prev, problems };
 }
 

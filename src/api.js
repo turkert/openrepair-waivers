@@ -142,6 +142,11 @@ add('POST', '/signings/:id/send', 'tech', (c) => SG.sendSigning(c.id, c.body, c.
 add('POST', '/signings/:id/kiosk', 'tech', (c) => SG.sendToKiosk(c.id, c.body, c.who));
 add('POST', '/signings/:id/void', 'manager', (c) => SG.voidSigning(c.id, c.body, c.who));
 add('POST', '/signings/:id/notes', 'tech', (c) => SG.addNote(c.id, c.body, c.who));
+// Device condition record (phase 4): editable until the customer agrees to sign on screen.
+add('PUT', '/signings/:id/condition', 'tech', (c) => SG.setCondition(c.id, c.body, c.who));
+add('POST', '/signings/:id/photos', 'tech', (c) => SG.addConditionPhoto(c.id, c.bytes, c.who), { raw: true });
+add('GET', '/signings/:id/photos/:photo', 'tech', (c) => SG.staffPhoto(c.id, c.params.photo));
+add('DELETE', '/signings/:id/photos/:photo', 'tech', (c) => SG.removeConditionPhoto(c.id, c.params.photo, c.who));
 add('GET', '/records/:id', 'tech', (c) => SG.getRecord(c.params.id));
 // The signing link by email (MVP item 13), with the shop's own email provider.
 add('POST', '/signings/:id/email', 'tech', (c) => SG.emailLink(c.id, c.who, c.origin));
@@ -198,6 +203,7 @@ add('POST', '/sign/:token/events', 'public', (c) => { SG.countRequest(c.params.t
 add('POST', '/sign/:token/complete', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.complete(c.params.token, c.body, c.client, c.origin); });
 // Offline signing on a kiosk tablet (MVP item 12): the steps kept on the tablet, sent in one sync.
 add('POST', '/sign/:token/sync', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.syncOffline(c.params.token, c.body, c.client, c.origin); });
+add('GET', '/sign/:token/photos/:photo', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.customerPhoto(c.params.token, c.params.photo); });
 add('GET', '/sign/:token/pdf', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.customerPdf(c.params.token, c.client); });
 
 // ---- the public verify page (MVP item 11): no personal data, the same answer shape for any
@@ -210,6 +216,9 @@ const json = (data, status = 200, headers = {}) => Response.json(data, { status,
 function fileOrJson(out, headers) {
   if (out && typeof out.file === 'string' && out.filename && out.type) {
     return new Response(out.file, { status: 200, headers: { ...headers, 'Content-Type': out.type, 'Content-Disposition': `attachment; filename="${out.filename.replace(/[^A-Za-z0-9._-]/g, '')}"` } });
+  }
+  if (out && out.image instanceof Uint8Array && out.type === 'image/jpeg') {
+    return new Response(out.image, { status: 200, headers: { ...headers, 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'Content-Length': String(out.image.length) } });
   }
   if (out && out.pdf instanceof Uint8Array) {
     return new Response(out.pdf, { status: 200, headers: { ...headers, 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${out.filename.replace(/[^A-Za-z0-9._-]/g, '')}"`, 'Content-Length': String(out.pdf.length) } });

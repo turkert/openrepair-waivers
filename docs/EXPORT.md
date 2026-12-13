@@ -10,7 +10,7 @@ Every cell is quoted. A cell that starts with `=`, `+`, `-` or `@` gets a leadin
 
 ## Everything as JSON
 
-`GET /api/export/full.json` (admins). Every table the shop owns: settings, templates, every published version, drafts, signings, clause marks, sealed records, staff notes, the full audit trail, staff accounts, API keys, kiosk tablets, webhooks and held kiosk syncs.
+`GET /api/export/full.json` (admins). Every table the shop owns: settings, templates, every published version, drafts, signings, clause marks, sealed records, staff notes, the full audit trail, staff accounts, API keys, kiosk tablets, webhooks, held kiosk syncs and device condition photos (base64 JPEG with their SHA-256).
 
 Left out, on purpose: password hashes, API key hashes, kiosk key hashes, link token hashes, webhook secrets, the email and OpenRepairPOS keys, and rate limit counters.
 

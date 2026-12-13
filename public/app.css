@@ -102,3 +102,16 @@ fieldset .check { display: flex; gap: .5rem; align-items: center; margin: .3rem 
 /* Recovery codes (two-step sign in) */
 .codes { columns: 2; padding-left: 1.2rem; font-size: 1.1rem; }
 @media (max-width: 420px) { .codes { columns: 1; } }
+
+/* Device condition record (phase 4) */
+.condition-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.condition-row .choice { flex: 1 1 12rem; }
+.condition-editor, .condition-editor > *, .condition-editor fieldset { min-width: 0; }
+.condition-row input:not([type]) { flex: 1 1 10rem; width: auto; min-width: 0; }
+.condition-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: 0 12px; }
+.condition-new summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.photo-grid { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.photo-grid img { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--line); }
+.photo-grid p { margin: 4px 0; }
+.details .pre { white-space: pre-line; }
+.condition-panel > .field { max-width: 32rem; }

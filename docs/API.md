@@ -56,13 +56,17 @@ The table below is checked by `test/api-docs.test.js`: a route in the code that 
 | `GET /api/events/verify` | manager | Walk the whole audit chain |
 | `POST /api/events/trim` | admin | Blank IP addresses and browser details on events before a date: `before` |
 | `GET /api/signings` | tech | Search signings: `q`, `status` (waiting, signed, expired, void), `template`, `from`, `to`, `before`, `limit` |
-| `POST /api/signings` | tech | Start a signing: `template`, `customer` {name, phone, email}, `device` {make, model, serial}, `ticket_number`, `fields`, `channel` (link, qr, kiosk), `kiosk`, `draft`. Returns the link once |
+| `POST /api/signings` | tech | Start a signing: `template`, `customer` {name, phone, email}, `device` {make, model, serial}, `ticket_number`, `fields`, `channel` (link, qr, kiosk), `kiosk`, `draft`, `condition` (see docs/CONDITION.md). Returns the link once |
 | `GET /api/signings/:id` | tech | One signing with its proof, notes, audit events and connector deliveries |
 | `POST /api/signings/:id/send` | tech | Send a draft and get its link |
 | `POST /api/signings/:id/email` | tech | Email a fresh signing link to the customer email on the signing. Any older link stops working. Needs email set up |
 | `POST /api/signings/:id/kiosk` | tech | Send a waiting signing to a kiosk tablet: `kiosk` |
 | `POST /api/signings/:id/void` | manager | Void with a `reason`. A signed record stays as it was |
 | `POST /api/signings/:id/notes` | tech | Add a staff note: `text` |
+| `PUT /api/signings/:id/condition` | tech | Set the device condition: `condition` with `power_on`, `damage`, `untested` and `notes`, or `condition: null` to clear it. Refused with 409 once the customer agreed to sign on screen (see docs/CONDITION.md) |
+| `POST /api/signings/:id/photos` | tech | Add a device photo: a JPEG file as the request body, at most 600 KB, at most 8 per signing. Refused with 409 once locked |
+| `GET /api/signings/:id/photos/:photo` | tech | One device photo, as a JPEG file |
+| `DELETE /api/signings/:id/photos/:photo` | tech | Remove a device photo, until the condition is locked |
 | `GET /api/records/:id` | tech | A sealed record |
 | `GET /api/records/:id/pdf` | tech | The signed copy as a PDF |
 | `GET /api/records/:id/audit.pdf` | tech | The audit report as a PDF |
@@ -88,6 +92,7 @@ The table below is checked by `test/api-docs.test.js`: a route in the code that 
 | `POST /api/sign/:token/events` | public | Consent and clause marks |
 | `POST /api/sign/:token/complete` | public | Sign and seal |
 | `POST /api/sign/:token/sync` | public | A kiosk signing finished offline, sent in one go (see `docs/OFFLINE.md`) |
+| `GET /api/sign/:token/photos/:photo` | public | A device photo of this signing, once the customer agreed to sign on screen |
 | `GET /api/sign/:token/pdf` | public | The customer's signed copy, until the link expires (not on a kiosk) |
 | `GET /api/verify/:code` | public | The public verify answer for a code |
 | `POST /api/verify/:code/check` | public | Check a PDF copy against the record (raw file as the body, 5 MB at most) |

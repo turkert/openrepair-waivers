@@ -190,6 +190,24 @@ const MIGRATIONS = [
   ALTER TABLE users ADD COLUMN sso_linked_at TEXT;
   CREATE UNIQUE INDEX users_sso_subject ON users (sso_subject);
   `,
+  // 12: device condition record (phase 4). condition is the canonical JSON staff entered; photos are
+  // JPEG files kept as base64. Both are locked once the customer agrees to sign on screen.
+  `
+  ALTER TABLE signings ADD COLUMN condition TEXT;
+  CREATE TABLE condition_photos (
+    id INTEGER PRIMARY KEY, signing_id INTEGER NOT NULL REFERENCES signings(id), sha256 TEXT NOT NULL,
+    type TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, bytes INTEGER NOT NULL,
+    data TEXT NOT NULL, added_by TEXT NOT NULL, added_at TEXT NOT NULL);
+  CREATE UNIQUE INDEX condition_photos_signing ON condition_photos (signing_id, sha256);
+  CREATE TRIGGER condition_photos_no_update BEFORE UPDATE ON condition_photos
+    BEGIN SELECT RAISE(ABORT, 'condition photos are locked'); END;
+  CREATE TRIGGER condition_photos_locked_delete BEFORE DELETE ON condition_photos
+    WHEN (SELECT consent_at FROM signings WHERE id = OLD.signing_id) IS NOT NULL
+    BEGIN SELECT RAISE(ABORT, 'condition photos are locked'); END;
+  CREATE TRIGGER signings_condition_locked BEFORE UPDATE OF condition ON signings
+    WHEN OLD.consent_at IS NOT NULL AND (NEW.condition IS NOT OLD.condition)
+    BEGIN SELECT RAISE(ABORT, 'condition photos are locked'); END;
+  `,
 ];
 
 function migrate() {

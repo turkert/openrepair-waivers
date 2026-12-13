@@ -45,6 +45,8 @@ Pick the document, enter the customer's name, phone and email, the device make, 
 
 The link works once and is shown only once. If it is lost, void the signing and start a new one. Sending the link by email from the app is something we're working on.
 
+Open Device condition on the same form to write down how the device came in. Photos are added on the signing's own page, where the next screen links to. The description and photos can be changed until the customer agrees to sign on screen. See docs/CONDITION.md.
+
 ## Kiosk
 
 The Kiosk screen lists the shop's kiosk tablets with their status and when each was last seen. A manager or admin starts kiosk mode on a tablet from here and can revoke a tablet that is lost or no longer used. A waiting signing can be sent to a kiosk tablet from its own screen with Send to the tablet. See docs/KIOSK.md.

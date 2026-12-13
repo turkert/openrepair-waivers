@@ -207,6 +207,11 @@ const MATRIX = [
   ['POST', '/signings/:id/send', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/signings/:id/void', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['POST', '/signings/:id/notes', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  // Device condition record (phase 4).
+  ['PUT', '/signings/:id/condition', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/signings/:id/photos', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['GET', '/signings/:id/photos/:photo', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['DELETE', '/signings/:id/photos/:photo', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/records/:id', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/records/:id/pdf', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/records/:id/audit.pdf', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
@@ -239,6 +244,7 @@ const MATRIX = [
   // A kiosk sync without a sync id is refused before the link is looked at.
   ['POST', '/sign/:token/sync', { none: 400, tech: 400 }],
   ['GET', '/sign/:token/pdf', { none: 410, tech: 410 }],
+  ['GET', '/sign/:token/photos/:photo', { none: 410, tech: 410 }],
   // The public verify page: a code that does not exist gets 404 whoever asks.
   ['GET', '/verify/:code', { none: 404, tech: 404 }],
   ['POST', '/verify/:code/check', { none: 404, tech: 404 }],

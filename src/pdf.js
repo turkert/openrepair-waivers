@@ -20,6 +20,7 @@
 'use strict';
 const { canonical, sha256 } = require('./canonical');
 const { HIGH, WIDTHS } = require('./pdf-fonts');
+const { CONDITION } = require('./sign-wording');
 
 const PAGE_W = 595;
 const PAGE_H = 842;
@@ -274,6 +275,7 @@ const EVENT_NAMES = Object.freeze({
   'note.added': 'Staff note added', 'kiosk.added': 'Tablet added', 'kiosk.revoked': 'Tablet removed',
   'user.two_factor_on': 'Two-step sign in turned on', 'user.two_factor_off': 'Two-step sign in turned off',
   'user.recovery_code_used': 'Recovery code used', 'user.recovery_codes_made': 'New recovery codes made',
+  'condition.recorded': 'Device condition written down', 'photo.added': 'Device photo added', 'photo.removed': 'Device photo removed',
 });
 const eventName = (type) => EVENT_NAMES[type] || type;
 
@@ -325,6 +327,25 @@ function signedCopy({ body, hash }, { events = [], voided = null } = {}) {
       if (r.signature && r.signature.method === 'typed' && r.signature.confirm_label) L.text(`Confirmed: ${r.signature.confirm_label}`, { size: 9, colour: GREY });
       L.text(`Button pressed: ${shown(r.button_label)}`, { size: 9, colour: GREY });
     }
+  }
+
+  // The device condition, when staff wrote it down (phase 4). Photos are listed by their SHA-256;
+  // the shop keeps the image files, and each one can be checked against its hash.
+  if (r.condition) {
+    const c = r.condition;
+    L.heading(CONDITION.title);
+    L.pair(CONDITION.power_label, shown(c.power_on_label));
+    if (c.damage && c.damage.length) {
+      L.text(`${CONDITION.damage_label}:`, { font: 'Helvetica-Bold' });
+      for (const d of c.damage) L.text(d.note ? `${d.label}: ${d.note}` : d.label, { indent: 12 });
+    } else L.pair(CONDITION.damage_label, CONDITION.no_damage);
+    L.pair(CONDITION.untested_label, c.untested && c.untested.length ? c.untested.map((f) => f.label).join(', ') : CONDITION.none_listed);
+    if (c.notes) L.pair(CONDITION.notes_label, c.notes);
+    if (c.photos && c.photos.length) {
+      L.text(`${CONDITION.photos_label}: ${c.photos.length}. The shop keeps them. SHA-256 of each:`, { font: 'Helvetica-Bold' });
+      c.photos.forEach((p, i) => L.text(`${i + 1}. ${p.sha256}`, { font: 'Courier', size: 8, indent: 12 }));
+    }
+    L.text(`Ticked: ${shown(c.ack)}`, { size: 9.5 });
   }
 
   L.heading('Details of this signing');

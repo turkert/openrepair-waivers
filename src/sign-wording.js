@@ -44,8 +44,41 @@ const SIGN = Object.freeze({
   empty_value: 'none',
 });
 
+// The device condition section (phase 4, 2026-12-13): what staff wrote down about the device when
+// it came in, shown to the customer above the document with one required tick. Plain facts only:
+// no promise, no legal claim and no parts supplier.
+const CONDITION = Object.freeze({
+  version: 1,
+  title: 'Your device as it came in',
+  intro: 'A member of staff wrote down the condition of your device before any work started. Please check it. If anything is wrong, tell a member of staff before you sign.',
+  power_label: 'Turns on',
+  power: Object.freeze({ yes: 'Yes', no: 'No', not_tested: 'Not checked' }),
+  damage_label: 'Visible damage',
+  no_damage: 'None seen',
+  areas: Object.freeze({
+    screen: 'Screen', back: 'Back glass or cover', frame: 'Frame or edges', camera_lens: 'Camera lens',
+    buttons: 'Buttons', charging_port: 'Charging port', speaker_mic: 'Speaker or microphone openings',
+    liquid_indicator: 'Signs of liquid contact', other: 'Other',
+  }),
+  untested_label: 'Could not be checked before the repair',
+  functions: Object.freeze({
+    touch: 'Touch screen', display: 'Display', biometrics: 'Face or fingerprint unlock', cameras: 'Cameras',
+    speakers: 'Speakers', microphone: 'Microphone', charging: 'Charging', wireless: 'Wi-Fi and Bluetooth',
+    cellular: 'Calls and mobile data', buttons: 'Buttons', sensors: 'Sensors',
+  }),
+  none_listed: 'None listed',
+  notes_label: 'Staff notes',
+  photos_label: 'Photos taken when the device came in',
+  photo_alt: 'Photo {{n}} of {{count}} of the device as it came in',
+  ack: 'I have checked this description of my device as it came in.',
+  ack_missing: 'Please tick the box under the description of your device before you sign.',
+  changed: 'The description of your device was changed while you were signing. Please reload the page and check it again.',
+});
+
 // The parts of the wording that go into a record, each with its own hash.
 const consentHash = () => hashOf({ version: CONSENT.version, title: CONSENT.title, body: CONSENT.body, checkbox: CONSENT.checkbox });
 const typedConfirmHash = () => hashOf({ typed_confirm: SIGN.typed_confirm });
 
-module.exports = { CONSENT, SIGN, consentHash, typedConfirmHash };
+const conditionHash = () => hashOf(CONDITION);
+
+module.exports = { CONSENT, SIGN, CONDITION, consentHash, typedConfirmHash, conditionHash };

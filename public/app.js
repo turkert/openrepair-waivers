@@ -77,6 +77,158 @@
 
   function deviceText(d) { return [d.make, d.model].filter(Boolean).join(' ') + (d.serial ? ` (${d.serial})` : ''); }
 
+  // ---- device condition record (phase 4). The labels match CONDITION in src/sign-wording.js, which
+  // is what the customer sees; test/condition.test.js checks they stay equal.
+  const CONDITION_LABELS = {
+    power: { yes: 'Yes', no: 'No', not_tested: 'Not checked' },
+    areas: {
+      screen: 'Screen', back: 'Back glass or cover', frame: 'Frame or edges', camera_lens: 'Camera lens',
+      buttons: 'Buttons', charging_port: 'Charging port', speaker_mic: 'Speaker or microphone openings',
+      liquid_indicator: 'Signs of liquid contact', other: 'Other',
+    },
+    functions: {
+      touch: 'Touch screen', display: 'Display', biometrics: 'Face or fingerprint unlock', cameras: 'Cameras',
+      speakers: 'Speakers', microphone: 'Microphone', charging: 'Charging', wireless: 'Wi-Fi and Bluetooth',
+      cellular: 'Calls and mobile data', buttons: 'Buttons', sensors: 'Sensors',
+    },
+  };
+  const PHOTO = { side: 1600, bytes: 600 * 1024, max: 8 };
+
+  // The form staff fill in. initial: a stored condition or null. value() gives what the API takes.
+  function conditionEditor(initial) {
+    const c = initial || {};
+    const power = h('select', null, Object.entries(CONDITION_LABELS.power).map(([k, v]) => h('option', { value: k, text: v, selected: (c.power_on || 'not_tested') === k })));
+    const damage = Object.fromEntries((c.damage || []).map((d) => [d.area, d.note || '']));
+    const areaRows = Object.entries(CONDITION_LABELS.areas).map(([k, label]) => {
+      const box = h('input', { type: 'checkbox', checked: k in damage });
+      const note = h('input', { maxlength: 200, 'aria-label': `Note for ${label}`, placeholder: k === 'other' ? 'Say what and where' : 'Short note, optional', value: damage[k] || '' });
+      note.hidden = !box.checked;
+      box.addEventListener('change', () => { note.hidden = !box.checked; if (box.checked) note.focus(); });
+      return { k, box, note, node: h('div', { class: 'condition-row' }, h('label', { class: 'choice' }, box, ` ${label}`), note) };
+    });
+    const untested = new Set(c.untested || []);
+    const fnBoxes = Object.entries(CONDITION_LABELS.functions).map(([k, label]) => ({ k, box: h('input', { type: 'checkbox', checked: untested.has(k) }), label }));
+    const notes = h('textarea', { rows: 3, maxlength: 1000 });
+    notes.value = c.notes || '';
+    const node = h('div', { class: 'stack condition-editor' },
+      field('Turns on', power),
+      h('fieldset', null, h('legend', { text: 'Visible damage. Leave all unticked for none seen.' }), areaRows.map((r) => r.node)),
+      h('fieldset', null, h('legend', { text: 'Could not be checked before the repair' }), h('div', { class: 'condition-grid' }, fnBoxes.map((f) => h('label', { class: 'choice' }, f.box, ` ${f.label}`)))),
+      field('Notes about the condition', notes, 'The customer sees these notes and the photos before signing. Keep private remarks in staff notes.'));
+    return {
+      node,
+      value: () => ({
+        power_on: power.value,
+        damage: areaRows.filter((r) => r.box.checked).map((r) => (r.note.value.trim() ? { area: r.k, note: r.note.value } : { area: r.k })),
+        untested: fnBoxes.filter((f) => f.box.checked).map((f) => f.k),
+        notes: notes.value.trim() ? notes.value : undefined,
+      }),
+    };
+  }
+
+  function conditionView(c, photoUrl) {
+    const L = CONDITION_LABELS;
+    return h('div', null,
+      h('dl', { class: 'details' },
+        h('dt', { text: 'Turns on' }), h('dd', { text: L.power[c.power_on] || 'Not checked' }),
+        h('dt', { text: 'Visible damage' }), h('dd', { text: (c.damage || []).length ? c.damage.map((d) => (d.note ? `${L.areas[d.area]}: ${d.note}` : L.areas[d.area])).join('; ') : 'None seen' }),
+        h('dt', { text: 'Not checked' }), h('dd', { text: (c.untested || []).length ? c.untested.map((f) => L.functions[f]).join(', ') : 'None listed' }),
+        c.notes ? h('dt', { text: 'Notes' }) : null, c.notes ? h('dd', { class: 'pre', text: c.notes }) : null),
+      photoList(c.photos || [], photoUrl, null));
+  }
+
+  function photoList(photos, photoUrl, onRemove) {
+    if (!photos.length) return null;
+    return h('ul', { class: 'photo-grid' }, photos.map((p, i) => h('li', null,
+      h('a', { href: photoUrl(p.id), target: '_blank', rel: 'noopener' }, h('img', { src: photoUrl(p.id), alt: `Device photo ${i + 1} of ${photos.length}`, loading: 'lazy', width: p.width, height: p.height })),
+      h('p', { class: 'muted small hash', text: `SHA-256 ${p.sha256.slice(0, 16)}...` }),
+      onRemove ? h('button', { type: 'button', class: 'secondary', text: 'Remove', on: { click: () => onRemove(p) } }) : null)));
+  }
+
+  // A camera photo as a JPEG of at most PHOTO.side pixels and PHOTO.bytes, drawn on a canvas here
+  // in the browser. Nothing is sent anywhere but this app.
+  function readImage(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onerror = () => reject(new Error('That file could not be read.'));
+      fr.onload = () => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error('That file is not a photo this browser can open.'));
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+  async function toJpeg(file) {
+    const img = await readImage(file);
+    let side = PHOTO.side;
+    for (let i = 0; i < 6; i++) {
+      const s = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * s));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * s));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', i < 2 ? 0.82 : 0.7));
+      if (blob && blob.size <= PHOTO.bytes) return blob;
+      side = Math.round(side * 0.8);
+    }
+    throw new Error('That photo could not be made small enough. Try another one.');
+  }
+  async function uploadPhoto(signingId, blob) {
+    let r;
+    try { r = await fetch(`/api/signings/${signingId}/photos`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'image/jpeg' }, body: blob }); } catch { throw new ApiError('Cannot reach the app. Check the internet connection and try again.', 0); }
+    let data = null;
+    try { data = await r.json(); } catch { data = null; }
+    if (!r.ok) throw new ApiError((data && data.error) || `The app answered with status ${r.status}`, r.status);
+    return data;
+  }
+
+  // The Device condition part of a signing page: a form until the customer starts signing, then read only.
+  function conditionPanel(s, routeId) {
+    const c = s.condition || { photos: [], locked: true };
+    const photoUrl = (pid) => `/api/signings/${s.id}/photos/${pid}`;
+    if (c.locked) {
+      return h('section', { class: 'condition-panel' }, h('h2', { text: 'Device condition' }),
+        c.set || c.photos.length ? conditionView(c, photoUrl) : h('p', { text: 'Not written down for this signing.' }),
+        c.set || c.photos.length ? h('p', { class: 'muted small', text: 'Locked: the customer started signing with this description. Add a staff note for anything new.' }) : null);
+    }
+    const err = errorBox();
+    const done = h('p', { class: 'muted small', role: 'status' });
+    const ed = conditionEditor(c.set ? c : null);
+    const file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', multiple: true });
+    const save = h('button', { type: 'button', text: c.set ? 'Save condition' : 'Save condition', on: { click: async () => {
+      err.textContent = ''; done.textContent = '';
+      try { await api('PUT', `/signings/${s.id}/condition`, { condition: ed.value() }); done.textContent = 'Saved. The customer sees it before signing.'; } catch (e) { showError(err, e); }
+    } } });
+    const clear = c.set ? h('button', { type: 'button', class: 'secondary', text: 'Clear', on: { click: async () => {
+      err.textContent = '';
+      try { await api('PUT', `/signings/${s.id}/condition`, { condition: null }); showSigning(routeId); } catch (e) { showError(err, e); }
+    } } }) : null;
+    file.addEventListener('change', async () => {
+      err.textContent = ''; done.textContent = '';
+      const files = [...file.files];
+      if (c.photos.length + files.length > PHOTO.max) { err.textContent = `A signing can hold at most ${PHOTO.max} photos.`; file.value = ''; return; }
+      try {
+        for (const f of files) { done.textContent = 'Adding photos...'; await uploadPhoto(s.id, await toJpeg(f)); }
+        showSigning(routeId);
+      } catch (e) { done.textContent = ''; showError(err, e); }
+      file.value = '';
+    });
+    const remove = async (p) => {
+      err.textContent = '';
+      try { await api('DELETE', `/signings/${s.id}/photos/${p.id}`); showSigning(routeId); } catch (e) { showError(err, e); }
+    };
+    return h('section', { class: 'condition-panel' }, h('h2', { text: 'Device condition' }),
+      h('p', { class: 'muted small', text: 'Write down how the device came in. The customer checks it and ticks a box before signing. It locks once the customer starts signing.' }),
+      ed.node, h('div', { class: 'row' }, save, clear), err, done,
+      h('h3', { text: `Photos (${c.photos.length} of ${PHOTO.max})` }),
+      photoList(c.photos, photoUrl, remove),
+      c.photos.length < PHOTO.max ? field('Add photos. They are made smaller here before upload.', file) : null);
+  }
+
   // ---------- start up and sign in
 
   // What the staff app says after a single sign-on that did not work (codes from src/sso.js).
@@ -714,6 +866,9 @@
       h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'how', value: 'qr' }), ' Show a QR code for their phone'),
       h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'how', value: 'link' }), ' Send them a link before they arrive'));
 
+    const condEd = conditionEditor(null);
+    const condBox = h('details', { class: 'condition-new' }, h('summary', { text: 'Device condition (optional). Photos can be added on the next screen.' }), condEd.node);
+
     const form = h('form', { class: 'stack', on: { submit: async (ev) => {
       ev.preventDefault();
       err.textContent = '';
@@ -726,6 +881,7 @@
         kiosk: way === 'tablet' && kiosks.length && tablet.value ? Number(tablet.value) : undefined,
         customer: { name: inputs.name.value, phone: inputs.phone.value || undefined, email: inputs.email.value || undefined },
         device: { make: inputs.make.value || undefined, model: inputs.model.value || undefined, serial: inputs.serial.value || undefined },
+        condition: condBox.open ? condEd.value() : undefined,
       };
       try {
         const made = await api('POST', '/signings', body);
@@ -735,7 +891,7 @@
     } } },
     field('Document', doc), field('Customer name', inputs.name), field('Phone', inputs.phone), field('Email', inputs.email),
     field('Device make', inputs.make), field('Model', inputs.model), field('Serial or IMEI', inputs.serial),
-    field('Ticket number', inputs.ticket), staffBox, how, err, h('button', { type: 'submit', text: 'Start signing' }));
+    field('Ticket number', inputs.ticket), condBox, staffBox, how, err, h('button', { type: 'submit', text: 'Start signing' }));
     screen('New signing', usable.length ? form : h('p', { text: 'There is no published template yet.' }));
     loadStaffFields();
   }
@@ -771,7 +927,7 @@
       emailBox,
       state.status && state.status.email_ready ? null : h('p', { class: 'muted', text: 'To send links by email, add your email provider in Settings, Email.' }),
       h('p', { class: 'muted small', text: 'The link is shown only once. If it is lost, void this signing and start a new one.' }),
-      h('p', null, h('a', { href: `#/signings/${made.signing.id}`, text: 'Open this signing' }))];
+      h('p', null, h('a', { href: `#/signings/${made.signing.id}`, text: 'Open this signing to add device photos' }))];
     if (how === 'qr') {
       screen('Ready to sign',
         h('p', { text: `Ask the customer to scan the code with their phone camera, or send them the link. The link works once and expires on ${expires}.` }),
@@ -793,7 +949,8 @@
     screen('Sent to the tablet',
       h('p', { text: `The document is on its way to the kiosk ${made.kiosk.name}. It opens there within a few seconds. Hand the customer the tablet.` }),
       h('p', { class: 'muted small', text: 'If the tablet was off or the customer walked away, open this signing and send it to a tablet again.' }),
-      h('p', null, h('a', { href: `#/signings/${made.signing.id}`, text: 'Open this signing' })));
+      h('p', null, h('a', { href: `#/signings/${made.signing.id}`, text: 'Open this signing to add device photos' })),
+      h('p', { class: 'muted small', text: 'Device photos can be added until the customer agrees to sign on screen.' }));
   }
 
   // ---------- settings (admins). There is no parts supplier tab: Parts4Cells is built in.
@@ -1152,6 +1309,7 @@
     'signature.captured': 'Signature given', 'record.sealed': 'Record sealed', 'copy.sent': 'Copy sent',
     'copy.downloaded': 'Copy downloaded', 'offline.synced': 'Synced from the kiosk', 'signing.voided': 'Voided',
     'signing.expired': 'Link expired', 'pos.attached': 'Added to the OpenRepairPOS ticket', 'note.added': 'Staff note added',
+    'condition.recorded': 'Device condition written down', 'photo.added': 'Device photo added', 'photo.removed': 'Device photo removed',
   };
   const DELIVERY_TEXT = { email: 'Signed copy by email', pos: 'Note on the OpenRepairPOS ticket', webhook: 'Webhook' };
   const STATE_TEXT = { pending: 'Waiting to send', sent: 'Sent', failed: 'Failed', cancelled: 'Stopped' };
@@ -1234,7 +1392,7 @@
 
     screen(`${s.customer.name}. ${s.template.name}, version ${s.template.version}.`,
       h('p', null, badge(s.status), ' ', lines.join(' ')),
-      details, proof,
+      details, proof, conditionPanel(s, id),
       toKiosk, byEmail,
       voidBtn ? h('div', { class: 'row' }, voidBtn) : null,
       h('h2', { text: 'Notes' }), noteForm, notes,

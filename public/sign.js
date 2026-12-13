@@ -176,12 +176,41 @@
     };
   }
 
+  // ---- the device condition staff wrote down (phase 4), shown above the document with one tick.
+  // Returns { node, box } or null when there is none.
+  function conditionSection(c) {
+    if (!c) return null;
+    const cw = c.wording;
+    const rows = el('dl', { class: 'condition-list' },
+      el('dt', { text: cw.power_label }), el('dd', { text: c.power_on_label }),
+      el('dt', { text: cw.damage_label }),
+      c.damage.length ? el('dd', {}, el('ul', {}, ...c.damage.map((d) => el('li', { text: d.note ? d.label + ': ' + d.note : d.label })))) : el('dd', { text: cw.no_damage }),
+      el('dt', { text: cw.untested_label }), el('dd', { text: c.untested.length ? c.untested.map((f) => f.label).join(', ') : cw.none_listed }),
+      c.notes ? el('dt', { text: cw.notes_label }) : null, c.notes ? el('dd', { class: 'notes', text: c.notes }) : null);
+    let photos = null;
+    if (c.photos.length) {
+      photos = el('div', {}, el('h3', { text: cw.photos_label }),
+        el('ul', { class: 'photos' }, ...c.photos.map((p, i) => el('li', {}, el('img', {
+          src: '/api/sign/' + encodeURIComponent(token) + '/photos/' + encodeURIComponent(p.id), loading: 'lazy', width: String(p.width), height: String(p.height),
+          alt: cw.photo_alt.replace('{{n}}', String(i + 1)).replace('{{count}}', String(c.photos.length)),
+        })))));
+    }
+    const box = el('input', { type: 'checkbox', id: 'condition-ok' });
+    const node = el('section', { class: 'condition', 'aria-labelledby': 'condition-title' },
+      el('h2', { id: 'condition-title', text: c.title }), el('p', { text: c.intro }), rows, photos,
+      el('label', { class: 'check', for: 'condition-ok' }, box, el('span', { text: cw.ack })));
+    box.addEventListener('change', () => node.classList.toggle('marked', box.checked));
+    return { node, box };
+  }
+
   function renderDocument() {
     const d = state.document; const w = state.wording;
     const marks = Object.assign({}, state.marks);
     const err = errorBox();
     const customer = {};
     const parts = [el('p', { text: w.top_line }), el('h1', { text: d.title })];
+    const cond = conditionSection(state.condition);
+    if (cond) parts.push(cond.node);
     let n = 0;
     const clauseCount = d.blocks.filter((b) => b.type === 'clause').length;
     let sigBlock = null;
@@ -254,12 +283,14 @@
 
     const signButton = el('button', { type: 'button', text: w.sign_button, onclick: async () => {
       err.textContent = '';
+      if (cond && !cond.box.checked) { err.textContent = state.condition.wording.ack_missing; cond.box.focus(); return; }
       if (method === 'drawn' && pad.empty()) { err.textContent = w.empty_pad; return; }
       const fields = {};
       Object.entries(customer).forEach(([id, input]) => { if (input.value !== '') fields[id] = input.value; });
       const signature = method === 'drawn' ? pad.value() : { method: 'typed', text: typedText.value, confirmed: typedBox.checked, confirm_label: w.typed_confirm };
       signButton.disabled = true;
       const payload = { fields, typed_name: nameInput.value, signature, button_label: w.sign_button };
+      if (cond) { payload.condition_ack = cond.box.checked; payload.condition_hash = state.condition.hash; }
       const r = Object.keys(offline.marks).length ? { ok: false, status: 0, data: {} } : await api('POST', '/complete', payload);
       signButton.disabled = false;
       if (noConnection(r) && canGoOffline()) {

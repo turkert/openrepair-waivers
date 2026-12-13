@@ -3,7 +3,7 @@
 The single source of truth for what OpenRepair Waivers is and does. The README, any website, guides, FAQ and posts must agree with this file. If a feature is not listed under "What it does today", do not claim it. Planned features are described as "we're working on it".
 
 - **Version described:** 0.1.0
-- **Last checked against the code:** 2026-12-09, at the 0.1.0 release
+- **Last checked against the code:** 2026-12-13, with the device condition record (unreleased, after 0.1.0)
 - **Source code:** https://github.com/turkert/openrepair-waivers
 - **License:** MIT (free to use, change and share, including commercially)
 - **Made by:** OpenRepair Waivers, an independent open source project. Staff screens include links to the Parts4Cells parts catalog (see "Parts links").
@@ -45,6 +45,7 @@ It also runs on Node.js 22.5 or newer on the shop's own computer, with the data 
 
 ### Signing
 - Start a signing from the staff app, the kiosk, the REST API or MCP: pick a template, enter customer and device details and the ticket number.
+- Device condition record at intake: whether the device turns on, visible damage by area with short notes, the functions that could not be checked, notes for the customer and up to 8 photos (JPEG, made smaller in the browser). Staff can change it until the customer agrees to sign on screen; then it is locked. The customer sees it above the document and must tick one box to say they checked it. The sealed record holds every value with its label, the hash of the wording and the SHA-256 of each photo; the PDF copy prints them. See docs/CONDITION.md.
 - Three ways to sign: tablet kiosk mode at the counter, a QR code the customer scans with their own phone, or a link (copied, or emailed when email is set up).
 - The customer sees the consent to sign electronically first, then the document, then ticks or initials each point, types their name and signs by drawing or by typing with a confirm step. The typed way works with a keyboard only. The record says which way was used.
 - The customer gets a PDF copy by download from their link, or by email when email is set up.
@@ -93,7 +94,7 @@ Staff screens link to the Parts4Cells catalog (a wholesale phone parts supplier)
 
 ## We're working on it
 
-SMTP email when self hosting, device condition record with photos, SMS with the shop's own Twilio key or an SMS webhook, expiry and re sign prompts for returning customers, single sign on with the shop's own identity provider, conditional logic in templates, multiple signers, more languages with a bundled font for PDFs, bulk PDF export, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
+SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, SMS with the shop's own Twilio key or an SMS webhook, expiry and re sign prompts for returning customers, conditional logic in templates, multiple signers, more languages with a bundled font for PDFs, bulk PDF export, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
 
 ## Things not to claim
 
