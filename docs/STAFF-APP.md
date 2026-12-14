@@ -43,7 +43,7 @@ Pick the document, enter the customer's name, phone and email, the device make, 
 - Show a QR code for their phone: the next screen shows a QR code the customer scans with their phone camera, the same link to copy, and a Print the code button. The code is drawn in the browser by the app itself; nothing is sent to an outside service.
 - Send them a link before they arrive: copy the link and send it yourself.
 
-The link works once and is shown only once. If it is lost, void the signing and start a new one. Sending the link by email from the app is something we're working on.
+The link works once and is shown only once. If it is lost, void the signing and start a new one. With email set up (Settings, Email), Send by email sends a fresh link to the customer email. With text messages set up (Settings, Text messages), Send by text message sends one to the customer phone. Either way the link on screen stops working, so the customer uses the one they received. If the email or text fails, the link stays on screen to copy. A waiting signing has the same buttons on its page.
 
 Open Device condition on the same form to write down how the device came in. Photos are added on the signing's own page, where the next screen links to. The description and photos can be changed until the customer agrees to sign on screen. See docs/CONDITION.md.
 
@@ -74,7 +74,7 @@ Each signing gets a few short search terms in its own table (`signing_search`, s
 
 - The customer, document and version, and the status: waiting since, signed on, expired on, or voided on, by whom and why.
 - The customer and device details.
-- For a signed document, the proof: the verify code, the record hash and how it was signed (drawn, or typed name with the confirm step). Download signed copy and Download audit report give the two PDF files (see `docs/PDF.md`); each download is added to the audit trail. Open the public verify page shows what anyone with the code sees (see `docs/VERIFY.md`). Emailing a copy is something we're working on.
+- For a signed document, the proof: the verify code, the record hash and how it was signed (drawn, or typed name with the confirm step). Download signed copy and Download audit report give the two PDF files (see `docs/PDF.md`); each download is added to the audit trail. Open the public verify page shows what anyone with the code sees (see `docs/VERIFY.md`). With email set up, the customer also gets the signed copy by email after signing (Settings, Email).
 - Staff notes.
 - What happened, in order: every audit event for this signing with its time and who did it.
 

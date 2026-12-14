@@ -30,8 +30,9 @@ const RECORD_FORMAT = 'openrepair-waivers-record';
 const RECORD_FORMAT_VERSION = 1;
 const DEFAULT_LINK_HOURS = 48;
 const CHANNELS = ['link', 'qr', 'kiosk'];
-// How a signing left draft. 'email' is the email connector (MVP item 13).
-const SENT_VIA = ['link_copied', 'qr_shown', 'kiosk', 'email'];
+// How a signing left draft. 'email' is the email connector (MVP item 13), 'sms' the text message
+// connector (phase 4).
+const SENT_VIA = ['link_copied', 'qr_shown', 'kiosk', 'email', 'sms'];
 const DEFAULT_VIA = { link: 'link_copied', qr: 'qr_shown', kiosk: 'kiosk' };
 const LIVE = ['sent', 'opened'];
 
@@ -944,23 +945,31 @@ function heldSyncs() {
 // ---------- the signing link by email (MVP item 13). The link is made here and sent right away,
 // never stored: only its hash is kept, as for every link. If the email fails, staff still get the
 // link to copy.
-async function emailLink(id, who, origin, fetchImpl = globalThis.fetch) {
-  const S = require('./settings');
-  if (!S.emailReady()) throw new AppError('Email is not set up. Add your email provider in Settings, Email.', 409);
-  const made = tx(() => {
+// A fresh link for a waiting signing, made inside one transaction: a draft leaves draft, a sent or
+// opened signing gets a new token and the older link stops working. need(s) checks the signing
+// first and throws if it cannot be sent this way.
+function freshLink(id, via, who, origin, need) {
+  return tx(() => {
     let s = findSigning(id);
-    if (!s.customer_email) throw new AppError('Add the customer email to this signing first', 409);
+    need(s);
     if (LIVE.includes(s.status) && s.expires_at <= iso()) { expire(s); s = findSigning(id); }
     let sent;
-    if (s.status === 'draft') sent = sendInternal(s, 'email', who);
+    if (s.status === 'draft') sent = sendInternal(s, via, who);
     else if (LIVE.includes(s.status)) {
-      // A fresh link; the older one stops working.
       const token = random.bytes(16).toString('base64url');
       run('UPDATE signings SET token_hash = ? WHERE id = ?', tokenHash(token), s.id);
-      audit.append('signing.sent', { who, signing_id: s.id, data: { via: 'email', expires_at: s.expires_at, again: true } });
+      audit.append('signing.sent', { who, signing_id: s.id, data: { via, expires_at: s.expires_at, again: true } });
       sent = { token, expires_at: s.expires_at };
     } else throw new AppError('This signing can no longer be signed', 409);
     return { s: findSigning(id), link: linkOut(origin, sent) };
+  });
+}
+
+async function emailLink(id, who, origin, fetchImpl = globalThis.fetch) {
+  const S = require('./settings');
+  if (!S.emailReady()) throw new AppError('Email is not set up. Add your email provider in Settings, Email.', 409);
+  const made = freshLink(id, 'email', who, origin, (s) => {
+    if (!s.customer_email) throw new AppError('Add the customer email to this signing first', 409);
   });
   const shop = shopName();
   const t = get('SELECT name FROM templates WHERE id = ?', made.s.template_id);
@@ -983,6 +992,24 @@ async function emailLink(id, who, origin, fetchImpl = globalThis.fetch) {
   return { signing: signingOut(made.s), link: made.link, email };
 }
 
+// ---------- the signing link by text message (phase 4), through the shop's own SMS provider. The
+// phone is checked before any link is made, so a number that cannot take a text changes nothing.
+// If the provider fails, staff still get the link to copy. Each send counts against sms_user, since
+// every text costs the shop money.
+async function smsLink(id, who, origin, fetchImpl = globalThis.fetch) {
+  const SMS = require('./sms');
+  if (!SMS.ready()) throw new AppError('Text messages are not set up. Add your SMS provider in Settings, Text messages.', 409);
+  let to;
+  const made = freshLink(id, 'sms', who, origin, (s) => {
+    to = SMS.toE164(s.customer_phone);
+    limits.hit('sms_user', audit.actorOf(who));
+  });
+  const t = get('SELECT name FROM templates WHERE id = ?', made.s.template_id);
+  const body = SMS.linkText({ shop: shopName(), document: t.name, ticket: made.s.ticket_number, url: made.link.url, expiresAt: made.link.expires_at });
+  const sms = await SMS.send(to, body, fetchImpl);
+  return { signing: signingOut(made.s), link: made.link, sms: { ...sms, to } };
+}
+
 const shopNameOf = () => shopName();
 
 module.exports = {
@@ -990,6 +1017,6 @@ module.exports = {
   listSignings, listQuery, getSigning,
   dashboard, addNote,
   voidSigning, getRecord, copyFor, recordPdf, auditPdf, customerPdf, eventsOf, expireDue, openForCustomer, customerEvent, complete, countRequest, live,
-  syncOffline, heldSyncs, emailLink, shopNameOf, signingOut, findSigning,
+  syncOffline, heldSyncs, emailLink, smsLink, shopNameOf, signingOut, findSigning,
   setCondition, addConditionPhoto, removeConditionPhoto, staffPhoto, customerPhoto,
 };

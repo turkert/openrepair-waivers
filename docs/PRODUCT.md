@@ -79,9 +79,10 @@ It also runs on Node.js 22.5 or newer on the shop's own computer, with the data 
 
 ### Connectors
 - **Email:** the shop's own Resend key. Sends the signing link and the signed copy.
+- **Text messages:** the shop's own Twilio account (the same TWILIO_SID, TWILIO_TOKEN and TWILIO_FROM variables as OpenRepairPOS) or any SMS gateway behind a webhook. Sends the signing link, with a default country code for numbers typed without one and a test text in Settings.
 - **Webhooks:** any number (up to 20), each with an event filter and an HMAC secret, 8 tries over about 45 hours, a delivery log with Retry now.
 - **REST API:** everything the staff app does. Reference in `docs/API.md`, checked against the code by a test.
-- **MCP server** at `/mcp` with an API key, for ChatGPT and Claude: list and read templates, start a signing and get its link, send a link by email, find and read signings and records, verify a record, add a note, void, daily summary.
+- **MCP server** at `/mcp` with an API key, for ChatGPT and Claude: list and read templates, start a signing and get its link, send a link by email or text message, find and read signings and records, verify a record, add a note, void, daily summary.
 - **OpenRepairPOS:** after a signing with a ticket number, adds a note on that ticket with the verify link and record hash.
 
 ## Parts links
@@ -94,7 +95,7 @@ Staff screens link to the Parts4Cells catalog (a wholesale phone parts supplier)
 
 ## We're working on it
 
-SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, SMS with the shop's own Twilio key or an SMS webhook, expiry and re sign prompts for returning customers, conditional logic in templates, multiple signers, more languages with a bundled font for PDFs, bulk PDF export, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
+SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, the signed copy link by text message, expiry and re sign prompts for returning customers, conditional logic in templates, multiple signers, more languages with a bundled font for PDFs, bulk PDF export, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
 
 ## Things not to claim
 

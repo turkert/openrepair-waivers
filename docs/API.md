@@ -19,7 +19,7 @@ The table below is checked by `test/api-docs.test.js`: a route in the code that 
 
 | Route | Role | What it does |
 |---|---|---|
-| `GET /api/status` | public | Whether setup is needed, the shop name, the app version, whether email is set up, and whether single sign-on is on (with its button name) |
+| `GET /api/status` | public | Whether setup is needed, the shop name, the app version, whether email and text messages are set up, and whether single sign-on is on (with its button name) |
 | `POST /api/setup` | public | First run: create the shop and its admin account (with `setup_code` when SETUP_CODE is set) |
 | `POST /api/login` | public | Sign in with `email` and `password`. With two-step sign in on, the answer is `two_factor_required` and a 5 minute `ticket` instead of a session |
 | `POST /api/logout` | tech | Sign out and end the session |
@@ -60,6 +60,7 @@ The table below is checked by `test/api-docs.test.js`: a route in the code that 
 | `GET /api/signings/:id` | tech | One signing with its proof, notes, audit events and connector deliveries |
 | `POST /api/signings/:id/send` | tech | Send a draft and get its link |
 | `POST /api/signings/:id/email` | tech | Email a fresh signing link to the customer email on the signing. Any older link stops working. Needs email set up |
+| `POST /api/signings/:id/sms` | tech | Text a fresh signing link to the customer phone on the signing. Any older link stops working. Needs text messages set up. Answers `sms` {sent, to, error} and the link, so staff can copy it if the text fails. Limited by `sms_user` |
 | `POST /api/signings/:id/kiosk` | tech | Send a waiting signing to a kiosk tablet: `kiosk` |
 | `POST /api/signings/:id/void` | manager | Void with a `reason`. A signed record stays as it was |
 | `POST /api/signings/:id/notes` | tech | Add a staff note: `text` |
@@ -78,7 +79,8 @@ The table below is checked by `test/api-docs.test.js`: a route in the code that 
 | `GET /api/kiosk/next` | kiosk | The next signing for this tablet, with a fresh link token |
 | `POST /api/kiosk/leave` | kiosk | Leave kiosk mode with a staff `email` and `password`, plus `code` when that staff member uses two-step sign in |
 | `GET /api/settings` | admin | Settings. Secrets show only as set or not set |
-| `PUT /api/settings` | admin | Change settings: `shop_name`, `link_hours`, `allow_typed_signature`, `client_details_days`, `require_two_factor` (you need two-step sign in on yourself first), `sso` {enabled, issuer, client_id, client_secret, label, trust_unverified_email, require_sso} (see docs/SSO.md), `email` {from, reply_to, send_copy, api_key}, `openrepairpos` {url, api_key}, `limits`. A secret sent as "" is removed |
+| `PUT /api/settings` | admin | Change settings: `shop_name`, `link_hours`, `allow_typed_signature`, `client_details_days`, `require_two_factor` (you need two-step sign in on yourself first), `sso` {enabled, issuer, client_id, client_secret, label, trust_unverified_email, require_sso} (see docs/SSO.md), `email` {from, reply_to, send_copy, api_key}, `sms` {provider (twilio, webhook or ""), twilio_account_sid, twilio_auth_token, from, webhook_url, webhook_token, country_code} (see docs/CONNECTORS.md), `openrepairpos` {url, api_key}, `limits`. A secret sent as "" is removed |
+| `POST /api/settings/sms/test` | admin | Send a test text to `to`, so the shop can check its SMS provider. Limited by `sms_user` |
 | `GET /api/webhooks` | admin | Webhooks and the list of events |
 | `POST /api/webhooks` | admin | Add a webhook: `url`, `events`. The signing secret is returned once |
 | `PUT /api/webhooks/:id` | admin | Change `url`, `events`, or pause and resume with `active` |

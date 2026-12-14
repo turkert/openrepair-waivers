@@ -12,6 +12,7 @@ const { AppError } = require('./errors');
 const limits = require('./limits');
 const { checkUrl } = require('./outbound');
 const SSO = require('./sso');
+const SMS = require('./sms');
 
 const SECRET = { resend_api_key: 'secret.resend_api_key', pos_api_key: 'secret.pos_api_key' };
 const ENV = { resend_api_key: 'RESEND_API_KEY' };
@@ -57,6 +58,7 @@ function read() {
       key_from_environment: !!env(ENV.resend_api_key),
       ready: emailReady(),
     },
+    sms: SMS.read(),
     openrepairpos: {
       url: settingGet('pos_url') || '',
       key_set: !!secret('pos_api_key'),
@@ -118,12 +120,13 @@ function update(body) {
       if (p.api_key !== undefined) setSecret('pos_api_key', p.api_key);
     }
     if (b.sso !== undefined) SSO.update(b.sso);
+    if (b.sms !== undefined) SMS.update(b.sms);
     if (b.limits !== undefined) {
       if (!b.limits || typeof b.limits !== 'object') throw new AppError('limits must be an object');
       for (const [k, v] of Object.entries(b.limits)) limits.setLimit(k, v);
     }
     for (const k of Object.keys(b)) {
-      if (!['shop_name', 'link_hours', 'allow_typed_signature', 'client_details_days', 'require_two_factor', 'email', 'openrepairpos', 'sso', 'limits'].includes(k)) throw new AppError(`Unknown setting ${k}`);
+      if (!['shop_name', 'link_hours', 'allow_typed_signature', 'client_details_days', 'require_two_factor', 'email', 'sms', 'openrepairpos', 'sso', 'limits'].includes(k)) throw new AppError(`Unknown setting ${k}`);
     }
     return read();
   });
@@ -139,6 +142,6 @@ function emailReady() { return !!(secret('resend_api_key') && settingGet('email_
 function posReady() { return !!(settingGet('pos_url') && secret('pos_api_key')); }
 
 // Names of kv keys that must never leave the app (used by the full export).
-const SECRET_KV_KEYS = Object.values(SECRET).concat('secret.sso_client_secret');
+const SECRET_KV_KEYS = Object.values(SECRET).concat('secret.sso_client_secret', SMS.SECRET_KV_KEYS);
 
 module.exports = { read, update, secret, emailReady, posReady, onOff, cleanUrl, SECRET_KV_KEYS, get };

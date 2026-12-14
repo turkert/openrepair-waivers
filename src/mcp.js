@@ -57,9 +57,9 @@ const TOOLS = [
   },
   {
     name: 'send_signing_link', title: 'Send a signing link', readOnly: false,
-    description: 'Sends a waiting signing to the customer. by email: emails a fresh link to the customer email on the signing (email must be set up in Settings); the older link stops working. by link: for a draft, returns its link.',
-    inputSchema: { type: 'object', additionalProperties: false, required: ['signing_id', 'by'], properties: { signing_id: int('Signing id'), by: str('email or link', { enum: ['email', 'link'] }) } },
-    run: async (a, ctx) => (a.by === 'email' ? SG.emailLink(a.signing_id, ctx.who, ctx.origin) : SG.sendSigning(a.signing_id, {}, ctx.who, ctx.origin)),
+    description: 'Sends a waiting signing to the customer. by email: emails a fresh link to the customer email on the signing (email must be set up in Settings); the older link stops working. by sms: texts a fresh link to the customer phone on the signing (text messages must be set up in Settings); the older link stops working. by link: for a draft, returns its link.',
+    inputSchema: { type: 'object', additionalProperties: false, required: ['signing_id', 'by'], properties: { signing_id: int('Signing id'), by: str('email, sms or link', { enum: ['email', 'sms', 'link'] }) } },
+    run: async (a, ctx) => (a.by === 'email' ? SG.emailLink(a.signing_id, ctx.who, ctx.origin) : a.by === 'sms' ? SG.smsLink(a.signing_id, ctx.who, ctx.origin) : SG.sendSigning(a.signing_id, {}, ctx.who, ctx.origin)),
   },
   {
     name: 'find_signings', title: 'Find signings', readOnly: true,

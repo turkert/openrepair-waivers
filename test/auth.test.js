@@ -217,10 +217,12 @@ const MATRIX = [
   ['GET', '/records/:id/audit.pdf', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/signings/:id/kiosk', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/signings/:id/email', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['POST', '/signings/:id/sms', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/offline-held', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   // Settings, webhooks and the delivery log (MVP items 13 to 16), and exports (item 17).
   ['GET', '/settings', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
   ['PUT', '/settings', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
+  ['POST', '/settings/sms/test', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
   ['GET', '/webhooks', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
   ['POST', '/webhooks', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
   ['PUT', '/webhooks/:id', { none: 401, tech: 403, manager: 403, admin: 'ok' }],

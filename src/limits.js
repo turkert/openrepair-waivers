@@ -24,9 +24,10 @@ const DEFAULTS = Object.freeze({
   api_key: [300, MIN],
   two_factor_user: [5, 15 * MIN], // wrong two-step codes per staff member, any address
   sso_ip: [30, 10 * MIN], // single sign-on starts and returns per IP address
+  sms_user: [30, 60 * MIN], // signing links sent by text message per staff member; each text costs the shop
 });
 
-const MESSAGES = { two_factor_user: 'Too many wrong codes. Try again in 15 minutes.', login_email_ip: 'Too many attempts. Try again in 15 minutes.', login_ip: 'Too many attempts. Try again later.' };
+const MESSAGES = { sms_user: 'Too many text messages from your account this hour. Copy the link instead, or try again later.', two_factor_user: 'Too many wrong codes. Try again in 15 minutes.', login_email_ip: 'Too many attempts. Try again in 15 minutes.', login_ip: 'Too many attempts. Try again later.' };
 
 function limitOf(name) {
   const d = DEFAULTS[name];

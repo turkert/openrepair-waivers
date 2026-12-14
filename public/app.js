@@ -923,8 +923,20 @@
         } catch (e) { showError(eErr, e); }
       } } }), eErr, eDone);
     }
+    const smsBox = h('div', { class: 'stack' });
+    if (state.status && state.status.sms_ready && made.signing.customer.phone) {
+      const tErr = errorBox();
+      const tDone = h('p', { class: 'muted small', role: 'status' });
+      smsBox.append(h('button', { type: 'button', class: 'secondary', text: `Send by text message to ${made.signing.customer.phone}`, on: { click: async () => {
+        tErr.textContent = ''; tDone.textContent = '';
+        try {
+          const r = await api('POST', `/signings/${made.signing.id}/sms`);
+          if (r.sms.sent) { tDone.textContent = `Sent to ${r.sms.to}. The link above no longer works; the customer uses the one in the text.`; linkBox.hidden = true; } else tErr.textContent = r.sms.error;
+        } catch (e) { showError(tErr, e); }
+      } } }), tErr, tDone);
+    }
     const after = [
-      emailBox,
+      emailBox, smsBox,
       state.status && state.status.email_ready ? null : h('p', { class: 'muted', text: 'To send links by email, add your email provider in Settings, Email.' }),
       h('p', { class: 'muted small', text: 'The link is shown only once. If it is lost, void this signing and start a new one.' }),
       h('p', null, h('a', { href: `#/signings/${made.signing.id}`, text: 'Open this signing to add device photos' }))];
@@ -955,7 +967,7 @@
 
   // ---------- settings (admins). There is no parts supplier tab: Parts4Cells is built in.
 
-  const SETTINGS_TABS = [['shop', 'Shop'], ['staff', 'Staff'], ['sso', 'Single sign-on'], ['email', 'Email'], ['pos', 'OpenRepairPOS'], ['webhooks', 'Webhooks'], ['keys', 'API keys and MCP'], ['deliveries', 'Deliveries'], ['data', 'Export and health']];
+  const SETTINGS_TABS = [['shop', 'Shop'], ['staff', 'Staff'], ['sso', 'Single sign-on'], ['email', 'Email'], ['sms', 'Text messages'], ['pos', 'OpenRepairPOS'], ['webhooks', 'Webhooks'], ['keys', 'API keys and MCP'], ['deliveries', 'Deliveries'], ['data', 'Export and health']];
 
   function settingsScreen(tab, ...kids) {
     const nav = h('nav', { class: 'tabs row', 'aria-label': 'Settings' }, SETTINGS_TABS.map(([k, label]) => h('a', { href: `#/settings/${k}`, class: k === tab ? 'button' : 'button secondary', 'aria-current': k === tab ? 'page' : null, text: label })));
@@ -1089,6 +1101,42 @@
           put(body, () => showSettings('email'));
         } } }, field('Send from', from), field('Reply to (optional)', reply), field('Resend API key', key), copy.node, err, h('button', { type: 'submit', text: 'Save' }), ok),
         st.email.key_set ? h('p', null, h('button', { type: 'button', class: 'link', text: 'Remove the saved key', on: { click: () => put({ email: { api_key: '' } }, () => showSettings('email')) } })) : null);
+    }
+
+    if (tab === 'sms') {
+      const m = st.sms;
+      const provider = h('select', null, [['', 'Off'], ['twilio', 'Twilio'], ['webhook', 'My own SMS gateway (webhook)']].map(([k, v]) => h('option', { value: k, text: v, selected: m.provider === k })));
+      const sid = h('input', { value: m.twilio_account_sid, placeholder: 'AC...', autocomplete: 'off', spellcheck: false });
+      const token = h('input', { type: 'password', autocomplete: 'off', placeholder: m.auth_token_set ? 'Saved. Paste a new token to replace it.' : 'Auth token' });
+      const from = h('input', { value: m.from, placeholder: '+447700900123, MG... or a sender name' });
+      const hook = h('input', { value: m.webhook_url, placeholder: 'https://gateway.yourshop.com/sms' });
+      const hookToken = h('input', { type: 'password', autocomplete: 'off', placeholder: m.webhook_token_set ? 'Saved. Paste a new token to replace it.' : 'Optional' });
+      const cc = h('input', { value: m.country_code, placeholder: '+44', maxlength: 5, inputmode: 'tel' });
+      const twilioPart = h('div', { class: 'stack' }, field('Twilio Account SID', sid), field('Twilio auth token', token), field('Send from', from, 'A phone number from your Twilio account with its country code, a Messaging Service SID, or a sender name where your country allows one.'));
+      const hookPart = h('div', { class: 'stack' }, field('SMS gateway address', hook, 'Each text is a POST with JSON: type "sms", to (the number with its country code) and body. Any 2xx answer counts as sent.'), field('Gateway token (optional)', hookToken, 'Sent as Authorization: Bearer with every text.'));
+      const show = () => { twilioPart.hidden = provider.value !== 'twilio'; hookPart.hidden = provider.value !== 'webhook'; };
+      provider.addEventListener('change', show); show();
+      const testTo = h('input', { type: 'tel', autocomplete: 'off', placeholder: '+447700900123' });
+      const testErr = errorBox();
+      const testDone = h('p', { class: 'muted small', role: 'status' });
+      return settingsScreen(tab,
+        h('p', { text: m.ready ? 'Text messages are set up. Staff can send signing links by text message.' : 'Text messages are not set up yet. Until they are, staff copy links, show a QR code or send them by email.' }),
+        h('p', { class: 'muted small', text: 'Texts go out through your own Twilio account or your own SMS gateway, and your provider bills you for them. The token is kept in your own database and never shown again. Each staff member can send 30 texts an hour; change sms_user in the API settings.' }),
+        m.from_environment ? h('p', { class: 'muted small', text: 'Twilio values come from the TWILIO_SID, TWILIO_TOKEN and TWILIO_FROM variables in your deployment, which win over values saved here.' }) : null,
+        h('form', { class: 'stack', on: { submit: (ev) => {
+          ev.preventDefault();
+          const body = { sms: { provider: provider.value, twilio_account_sid: sid.value, from: from.value, webhook_url: hook.value, country_code: cc.value } };
+          if (token.value) body.sms.twilio_auth_token = token.value;
+          if (hookToken.value) body.sms.webhook_token = hookToken.value;
+          put(body, () => showSettings('sms'));
+        } } }, field('Send texts with', provider), twilioPart, hookPart,
+        field('Default country code', cc, 'Used when a customer phone is typed without one, such as 07700 900123. One leading 0 is dropped.'),
+        err, h('button', { type: 'submit', text: 'Save' }), ok),
+        m.ready ? h('form', { class: 'stack', on: { submit: async (ev) => {
+          ev.preventDefault(); testErr.textContent = ''; testDone.textContent = '';
+          try { const r = await api('POST', '/settings/sms/test', { to: testTo.value }); if (r.sms.sent) testDone.textContent = `Sent to ${r.sms.to}.`; else testErr.textContent = r.sms.error; } catch (e) { showError(testErr, e); }
+        } } }, h('h2', { text: 'Send a test text' }), field('Phone number', testTo), testErr, testDone, h('button', { type: 'submit', class: 'secondary', text: 'Send test' })) : null,
+        m.auth_token_set || m.webhook_token_set ? h('p', null, h('button', { type: 'button', class: 'link', text: 'Remove the saved tokens', on: { click: () => put({ sms: { twilio_auth_token: '', webhook_token: '' } }, () => showSettings('sms')) } })) : null);
     }
 
     if (tab === 'pos') {
@@ -1390,10 +1438,20 @@
       } } })), eErr, eDone);
     }
 
+    let bySms = null;
+    if (['draft', 'sent', 'opened'].includes(s.status) && s.customer.phone && state.status && state.status.sms_ready) {
+      const tErr = errorBox();
+      const tDone = h('p', { class: 'muted small', role: 'status' });
+      bySms = h('div', { class: 'stack' }, h('div', { class: 'row' }, h('button', { type: 'button', class: 'secondary', text: `Text a new link to ${s.customer.phone}`, on: { click: async () => {
+        tErr.textContent = ''; tDone.textContent = '';
+        try { const r = await api('POST', `/signings/${s.id}/sms`); if (r.sms.sent) tDone.textContent = `Sent to ${r.sms.to}. Any older link for this signing has stopped working.`; else tErr.textContent = r.sms.error; } catch (e) { showError(tErr, e); }
+      } } })), tErr, tDone);
+    }
+
     screen(`${s.customer.name}. ${s.template.name}, version ${s.template.version}.`,
       h('p', null, badge(s.status), ' ', lines.join(' ')),
       details, proof, conditionPanel(s, id),
-      toKiosk, byEmail,
+      toKiosk, byEmail, bySms,
       voidBtn ? h('div', { class: 'row' }, voidBtn) : null,
       h('h2', { text: 'Notes' }), noteForm, notes,
       h('h2', { text: 'What happened, in order' }), events,

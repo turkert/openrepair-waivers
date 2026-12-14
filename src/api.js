@@ -15,6 +15,7 @@ const CN = require('./connectors');
 const EX = require('./exports');
 const TF = require('./twofactor');
 const SSO = require('./sso');
+const SMS = require('./sms');
 const { tx, settingGet, settingSet } = require('./db');
 const { AppError, friendlyError } = require('./errors');
 const { VERSION } = require('./version');
@@ -42,6 +43,7 @@ add('GET', '/status', 'public', () => ({
   shop_name: settingGet('shop_name') || '',
   version: VERSION,
   email_ready: ST.emailReady(),
+  sms_ready: SMS.ready(),
   sso: SSO.ready() ? { enabled: true, label: SSO.buttonLabel(), required: SSO.required() } : { enabled: false },
 }));
 add('POST', '/setup', 'public', (c) => {
@@ -150,6 +152,8 @@ add('DELETE', '/signings/:id/photos/:photo', 'tech', (c) => SG.removeConditionPh
 add('GET', '/records/:id', 'tech', (c) => SG.getRecord(c.params.id));
 // The signing link by email (MVP item 13), with the shop's own email provider.
 add('POST', '/signings/:id/email', 'tech', (c) => SG.emailLink(c.id, c.who, c.origin));
+// The signing link by text message (phase 4), with the shop's own SMS provider.
+add('POST', '/signings/:id/sms', 'tech', (c) => SG.smsLink(c.id, c.who, c.origin));
 // Kiosk syncs that could not be matched to their document, kept for review (MVP item 12).
 add('GET', '/offline-held', 'manager', () => ({ held: SG.heldSyncs() }));
 // PDF copies (MVP item 10): drawn from the sealed record on request; each download is audited.
@@ -182,6 +186,14 @@ add('PUT', '/settings', 'admin', (c) => {
   // Requiring two-step sign in starts with the admin who turns it on, so nobody locks the shop out.
   if (c.body.require_two_factor === true && !TF.isOn(c.user.id)) throw new AppError('Turn on two-step sign in for your own account first', 409);
   return ST.update(c.body);
+});
+// A test text message to a number the admin types, so the shop can check its SMS provider.
+add('POST', '/settings/sms/test', 'admin', async (c) => {
+  if (!SMS.ready()) throw new AppError('Text messages are not set up yet. Save your SMS provider first.', 409);
+  limits.hit('sms_user', audit.actorOf(c.who));
+  const to = SMS.toE164(c.body.to);
+  const shop = settingGet('shop_name') || 'your shop';
+  return { sms: { ...(await SMS.send(to, `Test message from OpenRepair Waivers for ${shop}. Text messages are set up.`)), to } };
 });
 
 // ---- webhooks (MVP item 14) and the delivery log for every connector
