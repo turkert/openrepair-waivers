@@ -25,6 +25,7 @@ const QR = require('../public/qr');
 const PDF = require('./pdf');
 const CN = require('./connectors');
 const COND = require('./condition');
+const VAL = require('./validity');
 
 const RECORD_FORMAT = 'openrepair-waivers-record';
 const RECORD_FORMAT_VERSION = 1;
@@ -243,10 +244,10 @@ function createSigning(body, who, origin) {
 
   return tx(() => {
     const r = run(`INSERT INTO signings (template_id, template_slug, version, version_hash, status, channel, customer_name, customer_phone,
-      customer_email, device_make, device_model, device_serial, ticket_number, staff_values, created_by, created_at, condition)
-      VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      customer_email, device_make, device_model, device_serial, ticket_number, staff_values, created_by, created_at, condition, email_key, phone_key)
+      VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     template.id, template.slug, version.version, version.hash, channel, name, phone, email, make, model, serial, ticket,
-    canonical(staff), audit.actorOf(who), iso(), condition ? canonical(condition) : null);
+    canonical(staff), audit.actorOf(who), iso(), condition ? canonical(condition) : null, VAL.emailKey(email), VAL.phoneKey(phone));
     const id = Number(r.lastInsertRowid);
     search.indexSigning(findSigning(id));
     audit.append('signing.created', { who, signing_id: id, data: { template: template.slug, version: version.version, version_hash: version.hash, channel } });
@@ -458,6 +459,7 @@ function getSigning(id) {
   if (s.kiosk_id) out.kiosk = { id: s.kiosk_id, name: K.kioskNames()[s.kiosk_id] || null };
   const deliveries = all('SELECT id, kind, event, state, tries, last_error, created_at, done_at FROM outbox WHERE signing_id = ? AND kind IN (\'email\', \'pos\') ORDER BY id', s.id);
   out.condition = COND.forStaff(s);
+  out.validity = VAL.forSigning(s);
   return { signing: { ...out, voided_by: s.voided_by ? actorName(s.voided_by) : null }, marks, events, notes: notesOf(s.id), record: rec, deliveries };
 }
 

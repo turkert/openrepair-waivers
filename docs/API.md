@@ -52,6 +52,8 @@ The table below is checked by `test/api-docs.test.js`: a route in the code that 
 | `GET /api/templates/:id/draft` | manager | The staff only draft of a template |
 | `PUT /api/templates/:id/draft` | manager | Save the draft |
 | `DELETE /api/templates/:id/draft` | manager | Throw the draft away |
+| `PUT /api/templates/:id/validity` | manager | Set how long a signature on this template counts: `valid_days` (1 to 3650 or null), `valid_from` (cut off date YYYY-MM-DD or null), `resign_on_new_version` (true or false). See docs/VALIDITY.md |
+| `GET /api/waivers/check` | tech | Returning customer lookup by `email` and or `phone`, optional `template`: the newest signed document per template and whether it still counts (`valid`, `resign` with a reason, `no_rule`, or `none` for the asked template) |
 | `GET /api/events` | manager | Audit events: `signing_id`, `type`, `after`, `limit` |
 | `GET /api/events/verify` | manager | Walk the whole audit chain |
 | `POST /api/events/trim` | admin | Blank IP addresses and browser details on events before a date: `before` |

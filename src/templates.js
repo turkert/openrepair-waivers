@@ -218,7 +218,8 @@ function versionOut(row) {
 }
 
 function templateOut(t) {
-  return { id: t.id, slug: t.slug, name: t.name, kind: t.kind, language: t.language, archived: !!t.archived, active_version: t.active_version, created_at: t.created_at };
+  return { id: t.id, slug: t.slug, name: t.name, kind: t.kind, language: t.language, archived: !!t.archived, active_version: t.active_version, created_at: t.created_at,
+    validity: { valid_days: t.valid_days ?? null, valid_from: t.valid_from ?? null, resign_on_new_version: !!t.resign_on_new_version } };
 }
 
 function listTemplates({ archived } = {}) {
@@ -357,5 +358,5 @@ function starterHash(slug) {
 
 module.exports = {
   NOTICE, PLACEHOLDERS, LIMITS, normalizeBlocks, versionDocument, listTemplates, getTemplate, getVersion,
-  createTemplate, publishVersion, updateTemplate, seed, starterHash, getDraft, saveDraft, discardDraft, checkBlocks,
+  findTemplate, createTemplate, publishVersion, updateTemplate, seed, starterHash, getDraft, saveDraft, discardDraft, checkBlocks,
 };

@@ -88,7 +88,7 @@ test('MCP: needs an API key; initialize, ping and the planned tool list with no 
   assert.equal(note.status, 202);
   assert.deepStrictEqual((await mcp(KEY, 'ping')).data.result, {});
   const list = (await mcp(KEY, 'tools/list')).data.result.tools;
-  assert.deepStrictEqual(list.map((t) => t.name), ['list_templates', 'get_template', 'create_signing', 'send_signing_link', 'find_signings', 'get_signing', 'get_record', 'verify_record', 'add_note', 'void_signing', 'daily_summary']);
+  assert.deepStrictEqual(list.map((t) => t.name), ['list_templates', 'get_template', 'create_signing', 'send_signing_link', 'find_signings', 'get_signing', 'get_record', 'verify_record', 'add_note', 'void_signing', 'check_waiver', 'daily_summary']);
   assert.doesNotMatch(JSON.stringify(list), /supplier|parts4cells|p4c/i);
   assert.equal(list.find((t) => t.name === 'void_signing').annotations.destructiveHint, true);
   assert.equal(list.find((t) => t.name === 'find_signings').annotations.readOnlyHint, true);

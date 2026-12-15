@@ -37,6 +37,8 @@ const TYPES = Object.freeze([
   // Device condition record, added 2026-12-13 (phase 4). Data holds choices, counts and hashes,
   // never the staff notes or a photo.
   'condition.recorded', 'photo.added', 'photo.removed',
+  // Waiver validity rule per template, added 2026-12-16 (phase 4). Data holds the slug and the rule.
+  'template.validity_set',
 ]);
 
 const LIMIT_UA = 400;

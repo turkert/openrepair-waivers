@@ -208,6 +208,23 @@ const MIGRATIONS = [
     WHEN OLD.consent_at IS NOT NULL AND (NEW.condition IS NOT OLD.condition)
     BEGIN SELECT RAISE(ABORT, 'condition photos are locked'); END;
   `,
+  // 13: waiver validity and re-sign prompts (phase 4). A validity rule per template (see
+  // src/validity.js), and an email key and a phone key per signing to find returning customers.
+  // The keys are filled here for older signings with the same steps as emailKey() and phoneKey():
+  // lower case email; phone without spaces, dashes, brackets, dots, plus signs and slashes, digits
+  // only, at least 7, last 9 kept. lower() changes A to Z only, as emailKey() does.
+  `
+  ALTER TABLE templates ADD COLUMN valid_days INTEGER;
+  ALTER TABLE templates ADD COLUMN valid_from TEXT;
+  ALTER TABLE templates ADD COLUMN resign_on_new_version INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE signings ADD COLUMN email_key TEXT;
+  ALTER TABLE signings ADD COLUMN phone_key TEXT;
+  UPDATE signings SET email_key = lower(trim(customer_email)) WHERE customer_email IS NOT NULL AND trim(customer_email) <> '';
+  UPDATE signings SET phone_key = substr(replace(replace(replace(replace(replace(replace(replace(customer_phone, ' ', ''), '-', ''), '(', ''), ')', ''), '.', ''), '+', ''), '/', ''), -9)
+    WHERE customer_phone IS NOT NULL AND length(replace(replace(replace(replace(replace(replace(replace(customer_phone, ' ', ''), '-', ''), '(', ''), ')', ''), '.', ''), '+', ''), '/', '')) >= 7 AND replace(replace(replace(replace(replace(replace(replace(customer_phone, ' ', ''), '-', ''), '(', ''), ')', ''), '.', ''), '+', ''), '/', '') NOT GLOB '*[^0-9]*';
+  CREATE INDEX signings_email_key ON signings (email_key, template_id, completed_at);
+  CREATE INDEX signings_phone_key ON signings (phone_key, template_id, completed_at);
+  `,
 ];
 
 function migrate() {

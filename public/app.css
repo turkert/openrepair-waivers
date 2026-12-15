@@ -115,3 +115,10 @@ fieldset .check { display: flex; gap: .5rem; align-items: center; margin: .3rem 
 .photo-grid p { margin: 4px 0; }
 .details .pre { white-space: pre-line; }
 .condition-panel > .field { max-width: 32rem; }
+
+/* Returning customer and validity (phase 4) */
+.on-file:empty { display: none; }
+.on-file-main { border-left: 4px solid var(--line); padding: 8px 12px; background: var(--bg); margin: 8px 0; overflow-wrap: anywhere; }
+.on-file-main.ok { border-left-color: var(--ok); }
+.on-file-main.warn { border-left-color: var(--warn); }
+.validity { margin-top: 16px; }

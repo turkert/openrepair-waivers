@@ -58,6 +58,10 @@ It also runs on Node.js 22.5 or newer on the shop's own computer, with the data 
 - Every word is editable in the template editor, with preview as customer and drafts. Shops add their own points, tick boxes, initials and fields. Prices, periods and warranty terms are blank fields the shop fills in.
 - Every published version is kept and fingerprinted. A signed record always points to the exact version the customer saw.
 
+### Returning customers
+- Per template, the shop sets how long a signature counts: a number of days after signing, a cut off date for older signatures, and whether a new version asks for a new signature. Any of them, or none. A change is an audit event; signed records are never changed.
+- On New signing, typing the customer's email or phone shows the newest signed copy of the chosen document and of any other document, and whether it still counts or the customer should sign again. Matched by email or the last 9 digits of the phone, never by name; the name on the record is shown so staff can check. The record view says whether a signed copy still counts and links to a newer one. In the API and the MCP server too. See docs/VALIDITY.md.
+
 ### Archive
 - Search by customer name, phone, email, device, serial or IMEI, ticket number and date. Filter by document and status.
 - Staff notes on a signing. Void with a reason. Notes and voids never change the sealed record.
@@ -82,7 +86,7 @@ It also runs on Node.js 22.5 or newer on the shop's own computer, with the data 
 - **Text messages:** the shop's own Twilio account (the same TWILIO_SID, TWILIO_TOKEN and TWILIO_FROM variables as OpenRepairPOS) or any SMS gateway behind a webhook. Sends the signing link, with a default country code for numbers typed without one and a test text in Settings.
 - **Webhooks:** any number (up to 20), each with an event filter and an HMAC secret, 8 tries over about 45 hours, a delivery log with Retry now.
 - **REST API:** everything the staff app does. Reference in `docs/API.md`, checked against the code by a test.
-- **MCP server** at `/mcp` with an API key, for ChatGPT and Claude: list and read templates, start a signing and get its link, send a link by email or text message, find and read signings and records, verify a record, add a note, void, daily summary.
+- **MCP server** at `/mcp` with an API key, for ChatGPT and Claude: list and read templates, start a signing and get its link, send a link by email or text message, find and read signings and records, verify a record, add a note, void, check a returning customer, daily summary.
 - **OpenRepairPOS:** after a signing with a ticket number, adds a note on that ticket with the verify link and record hash.
 
 ## Parts links
@@ -95,7 +99,7 @@ Staff screens link to the Parts4Cells catalog (a wholesale phone parts supplier)
 
 ## We're working on it
 
-SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, the signed copy link by text message, expiry and re sign prompts for returning customers, conditional logic in templates, multiple signers, more languages with a bundled font for PDFs, bulk PDF export, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
+SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, the signed copy link by text message, a list of signatures that run out soon and re sign prompts on the kiosk and from an OpenRepairPOS ticket, conditional logic in templates, multiple signers, more languages with a bundled font for PDFs, bulk PDF export, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
 
 ## Things not to claim
 

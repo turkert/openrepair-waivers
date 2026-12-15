@@ -45,6 +45,8 @@ Pick the document, enter the customer's name, phone and email, the device make, 
 
 The link works once and is shown only once. If it is lost, void the signing and start a new one. With email set up (Settings, Email), Send by email sends a fresh link to the customer email. With text messages set up (Settings, Text messages), Send by text message sends one to the customer phone. Either way the link on screen stops working, so the customer uses the one they received. If the email or text fails, the link stays on screen to copy. A waiting signing has the same buttons on its page.
 
+Returning customers: once you pick the document and type an email or a phone, the form shows what this customer already signed and whether it still counts under the template's rule, or that they should sign again. Other signed documents on file are listed under it. Check the name shown with each result: customers are matched by email or phone only. See docs/VALIDITY.md.
+
 Open Device condition on the same form to write down how the device came in. Photos are added on the signing's own page, where the next screen links to. The description and photos can be changed until the customer agrees to sign on screen. See docs/CONDITION.md.
 
 ## Kiosk
@@ -72,6 +74,8 @@ Each signing gets a few short search terms in its own table (`signing_search`, s
 
 ## One signing
 
+A signed document shows whether it still counts under its template's rule, and links to a newer signed copy of the same document for the same customer when there is one.
+
 - The customer, document and version, and the status: waiting since, signed on, expired on, or voided on, by whom and why.
 - The customer and device details.
 - For a signed document, the proof: the verify code, the record hash and how it was signed (drawn, or typed name with the confirm step). Download signed copy and Download audit report give the two PDF files (see `docs/PDF.md`); each download is added to the audit trail. Open the public verify page shows what anyone with the code sees (see `docs/VERIFY.md`). With email set up, the customer also gets the signed copy by email after signing (Settings, Email).
@@ -89,6 +93,8 @@ Managers and admins can void a signing. A reason is required. Voiding stops the 
 ## Templates
 
 The Templates screen lists every template, archived ones included, with its current version, when it was last published and whether a draft is waiting, under the not legal advice notice. Managers and admins get New template, Edit and Archive (or Bring back). The template editor is described in docs/TEMPLATES.md. Beside the parts quality acknowledgement template only, the editor shows a parts link to Parts4Cells in its side column, outside the document text.
+
+Under the editor, managers and admins set How long a signature counts for the template: a number of days, a cut off date, and whether a new version asks for a new signature. Save rule saves it straight away, without publishing a new version, since it is not part of the text the customer signs. See docs/VALIDITY.md.
 
 ## The parts supplier panel
 

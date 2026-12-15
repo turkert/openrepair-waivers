@@ -13,6 +13,7 @@ const A = require('./auth');
 const T = require('./templates');
 const SG = require('./signings');
 const V = require('./verify');
+const VAL = require('./validity');
 const { get, all } = require('./db');
 const { AppError, friendlyError } = require('./errors');
 const { VERSION } = require('./version');
@@ -100,6 +101,12 @@ const TOOLS = [
     inputSchema: { type: 'object', additionalProperties: false, required: ['signing_id', 'reason'], properties: { signing_id: int('Signing id'), reason: str('Why it is void') } },
     role: 'manager',
     run: (a, ctx) => SG.voidSigning(a.signing_id, { reason: a.reason }, ctx.who),
+  },
+  {
+    name: 'check_waiver', title: 'Check a returning customer', readOnly: true,
+    description: 'Looks up a returning customer by email or phone and tells, per template, whether their newest signed document still counts under the shop\'s validity rule or whether they should sign again. Give a template to ask about one document. Names are shown so staff can check it is the same person.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { email: str('Customer email'), phone: str('Customer phone'), template: str('Template slug or id, optional') } },
+    run: (a) => VAL.check({ email: a.email, phone: a.phone, template: a.template }),
   },
   {
     name: 'daily_summary', title: 'Daily summary', readOnly: true,

@@ -802,6 +802,38 @@
       side.append(document.getElementById('tpl-parts-link').content.cloneNode(true));
     }
 
+    // How long a signature counts (phase 4, see docs/VALIDITY.md). A shop setting on the template,
+    // saved on its own: it is not part of the text the customer signs.
+    let validityBox = null;
+    if (!isNew) {
+      const v = t.template.validity || {};
+      const vErr = errorBox();
+      const vDone = h('p', { class: 'muted small', role: 'status' });
+      const days = h('input', { type: 'number', min: 1, max: 3650, step: 1, inputmode: 'numeric' });
+      days.value = v.valid_days ?? '';
+      const from = h('input', { type: 'date' });
+      from.value = v.valid_from || '';
+      const onNew = h('input', { type: 'checkbox' });
+      onNew.checked = !!v.resign_on_new_version;
+      validityBox = h('section', { class: 'card stack validity', 'aria-labelledby': 'validity-title' },
+        h('h2', { id: 'validity-title', text: 'How long a signature counts' }),
+        h('p', { class: 'muted small', text: 'Used to tell staff when a returning customer should sign again. Your choice, not part of the text the customer signs, and not legal advice. Leave everything empty to decide each time.' }),
+        field('Counts for this many days after signing (empty for no time limit)', days),
+        field('Ask again for signatures made before this date (empty for none)', from),
+        h('label', { class: 'choice' }, onNew, ' Ask again when a new version of this template is published'),
+        vErr, vDone,
+        h('div', { class: 'row' }, h('button', { type: 'button', class: 'secondary', text: 'Save rule', on: { click: async () => {
+          vErr.textContent = ''; vDone.textContent = '';
+          try {
+            await api('PUT', `/templates/${encodeURIComponent(editor.slug)}/validity`, {
+              valid_days: days.value === '' ? null : Number(days.value), valid_from: from.value || null, resign_on_new_version: onNew.checked,
+            });
+            state.templates = null;
+            saved(vDone, 'Rule saved. It applies to every signed copy of this template from now on.');
+          } catch (e) { showError(vErr, e); }
+        } } })));
+    }
+
     const where = isNew ? 'New template' : `${t.template.name}`;
     screen(where,
       h('p', { class: 'notice', text: LEGAL_NOTICE }),
@@ -812,13 +844,30 @@
           isNew ? field('Template name', nameInput) : null,
           list, preview,
           field('Note for staff. Never shown to customers.', noteInput),
-          err, buttons, status),
+          err, buttons, status, validityBox),
         side),
       h('p', null, h('a', { href: '#/templates', text: 'Back to templates' })));
     draw();
   }
 
   // ---------- new signing
+
+  const VALIDITY_CLASS = { valid: 'ok', resign: 'warn', no_rule: '', none: '' };
+  function onFileView(r) {
+    const out = [];
+    const f = r.for_template;
+    if (f) {
+      out.push(h('p', { class: `on-file-main ${VALIDITY_CLASS[f.state] || ''}` }, f.message,
+        f.signing_id ? ' ' : null,
+        f.signing_id ? h('a', { href: `#/signings/${f.signing_id}`, text: `Open the copy signed by ${f.customer_name}` }) : null));
+    }
+    const others = r.results.filter((x) => !f || x.template.slug !== f.template.slug);
+    if (others.length) {
+      out.push(h('p', { class: 'muted small', text: 'Also on file for this customer:' }),
+        h('ul', { class: 'plain small' }, others.map((x) => h('li', null, x.message, ' ', h('a', { href: `#/signings/${x.signing_id}`, text: `Open (${x.customer_name})` })))));
+    }
+    return out;
+  }
 
   async function showNewSigning() {
     let t;
@@ -853,6 +902,25 @@
       } catch (e) { showError(err, e); }
     }
     doc.addEventListener('change', loadStaffFields);
+
+    // Returning customer (phase 4, see docs/VALIDITY.md): what this customer already signed and
+    // whether it still counts under the template's rule. Matched by email or phone, never by name.
+    const onFile = h('div', { class: 'on-file', role: 'status', 'aria-live': 'polite' });
+    let lookupSeq = 0;
+    async function lookUp() {
+      const email = inputs.email.value.trim();
+      const phone = inputs.phone.value.trim();
+      const seq = ++lookupSeq;
+      if (!doc.value || (!email && phone.replace(/[^0-9]/g, '').length < 7)) { onFile.replaceChildren(); return; }
+      const q = new URLSearchParams({ template: doc.value });
+      if (email) q.set('email', email);
+      if (phone) q.set('phone', phone);
+      let r;
+      try { r = await api('GET', `/waivers/check?${q}`); } catch { if (seq === lookupSeq) onFile.replaceChildren(); return; }
+      if (seq === lookupSeq) onFile.replaceChildren(...onFileView(r));
+    }
+    for (const el of [inputs.email, inputs.phone]) el.addEventListener('change', lookUp);
+    doc.addEventListener('change', lookUp);
 
     // Kiosk tablets that can take the document. Without one, "this tablet" means this device.
     let kiosks = [];
@@ -889,7 +957,7 @@
         else showReady(made, way);
       } catch (e) { showError(err, e); }
     } } },
-    field('Document', doc), field('Customer name', inputs.name), field('Phone', inputs.phone), field('Email', inputs.email),
+    field('Document', doc), field('Customer name', inputs.name), field('Phone', inputs.phone), field('Email', inputs.email), onFile,
     field('Device make', inputs.make), field('Model', inputs.model), field('Serial or IMEI', inputs.serial),
     field('Ticket number', inputs.ticket), condBox, staffBox, how, err, h('button', { type: 'submit', text: 'Start signing' }));
     screen('New signing', usable.length ? form : h('p', { text: 'There is no published template yet.' }));
@@ -1358,6 +1426,7 @@
     'copy.downloaded': 'Copy downloaded', 'offline.synced': 'Synced from the kiosk', 'signing.voided': 'Voided',
     'signing.expired': 'Link expired', 'pos.attached': 'Added to the OpenRepairPOS ticket', 'note.added': 'Staff note added',
     'condition.recorded': 'Device condition written down', 'photo.added': 'Device photo added', 'photo.removed': 'Device photo removed',
+    'template.validity_set': 'Validity rule changed',
   };
   const DELIVERY_TEXT = { email: 'Signed copy by email', pos: 'Note on the OpenRepairPOS ticket', webhook: 'Webhook' };
   const STATE_TEXT = { pending: 'Waiting to send', sent: 'Sent', failed: 'Failed', cancelled: 'Stopped' };
@@ -1369,6 +1438,9 @@
     const lines = [];
     if (['draft', 'sent', 'opened'].includes(s.status)) lines.push(`Waiting since ${when(s.sent_at || s.created_at)}.`);
     if (s.status === 'completed') lines.push(`Signed on ${when(s.completed_at)}.`);
+    const validity = s.validity ? h('p', { class: `on-file-main ${VALIDITY_CLASS[s.validity.state] || ''}` }, s.validity.message,
+      s.validity.newer_signing_id ? ' ' : null,
+      s.validity.newer_signing_id ? h('a', { href: `#/signings/${s.validity.newer_signing_id}`, text: 'Open the newer signed copy' }) : null) : null;
     if (s.status === 'expired') lines.push(`Expired on ${when(s.expires_at)}.`);
     if (s.status === 'voided') lines.push(`Voided on ${when(s.voided_at)} by ${s.voided_by || 'staff'}: ${s.void_reason}.`);
 
@@ -1449,7 +1521,7 @@
     }
 
     screen(`${s.customer.name}. ${s.template.name}, version ${s.template.version}.`,
-      h('p', null, badge(s.status), ' ', lines.join(' ')),
+      h('p', null, badge(s.status), ' ', lines.join(' ')), validity,
       details, proof, conditionPanel(s, id),
       toKiosk, byEmail, bySms,
       voidBtn ? h('div', { class: 'row' }, voidBtn) : null,

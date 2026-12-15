@@ -24,6 +24,7 @@ Revoke the key in Settings any time; the assistant stops at once.
 | `verify_record` | Whether a record is intact and the audit trail is whole, without personal details | No |
 | `add_note` | Add a staff note to a signing | Yes |
 | `void_signing` | Void a signing with a reason. Marked destructive so your assistant asks first | Yes |
+| `check_waiver` | Look up a returning customer by email or phone: per template, whether their newest signed document still counts under your validity rule or they should sign again | No |
 | `daily_summary` | Started, signed, voided and expired for one day, and how many are waiting | No |
 
 Tools that change data are marked with `readOnlyHint: false`, and `void_signing` with `destructiveHint: true`, so your assistant can ask before it uses them. A read only key gets an error from any tool that changes data.

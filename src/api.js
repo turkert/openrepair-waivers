@@ -16,6 +16,7 @@ const EX = require('./exports');
 const TF = require('./twofactor');
 const SSO = require('./sso');
 const SMS = require('./sms');
+const VAL = require('./validity');
 const { tx, settingGet, settingSet } = require('./db');
 const { AppError, friendlyError } = require('./errors');
 const { VERSION } = require('./version');
@@ -130,6 +131,9 @@ add('POST', '/templates/check', 'manager', (c) => T.checkBlocks(c.body));
 add('GET', '/templates/:id/draft', 'manager', (c) => T.getDraft(c.params.id));
 add('PUT', '/templates/:id/draft', 'manager', (c) => T.saveDraft(c.params.id, c.body, c.who));
 add('DELETE', '/templates/:id/draft', 'manager', (c) => T.discardDraft(c.params.id));
+// Waiver validity and re-sign prompts (phase 4, see src/validity.js and docs/VALIDITY.md).
+add('PUT', '/templates/:id/validity', 'manager', (c) => VAL.setRule(c.params.id, c.body, c.who));
+add('GET', '/waivers/check', 'tech', (c) => VAL.check(c.query));
 
 // ---- audit trail (MVP item 5). Reading it is for managers; blanking client details is for admins.
 add('GET', '/events', 'manager', (c) => audit.list(c.query));
