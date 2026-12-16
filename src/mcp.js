@@ -109,6 +109,12 @@ const TOOLS = [
     run: (a) => VAL.check({ email: a.email, phone: a.phone, template: a.template }),
   },
   {
+    name: 'list_expiring_waivers', title: 'List signed documents that run out soon', readOnly: true,
+    description: 'Lists signed documents that run out in the next days under the shop\'s validity rule (only templates with a time limit), soonest first, with the customer name and contact so staff can ask them to sign again. A customer who already signed the same document again is left out. Give ran_out_days to also list those that ran out recently.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { days: int('How many days ahead, 1 to 365, default 30'), ran_out_days: { type: 'integer', minimum: 0, description: 'Also list those that ran out in this many past days, 0 to 365, default 0' }, template: str('Template slug or id, optional'), limit: int('At most this many, 1 to 500, default 200') } },
+    run: (a) => VAL.expiring(a),
+  },
+  {
     name: 'daily_summary', title: 'Daily summary', readOnly: true,
     description: 'Counts for one day (UTC, YYYY-MM-DD, default today): signings started, signed, voided and expired, plus how many are waiting now.',
     inputSchema: { type: 'object', additionalProperties: false, properties: { date: str('Day as YYYY-MM-DD') } },

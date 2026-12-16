@@ -46,7 +46,22 @@ Only signed documents count. Waiting, expired and void signings are left out. A 
 
 Each signing keeps the matching keys next to the customer details. Signings made before this feature got their keys when the database was updated.
 
+## Signed documents that run out soon
+
+**Running out soon** lists signed documents that reach the end of their time limit soon, so you can ask customers to sign again before they come back. Open it from the dashboard tile Signatures running out in 14 days, or from the template editor under How long a signature counts.
+
+- Pick how far ahead to look: the next 7, 14, 30, 60 or 90 days. You can also show those that ran out in the last 30 or 90 days, and pick one document.
+- Each row shows the customer, their phone and email, the document, when it was signed, when it runs out and how many days are left, soonest first.
+- **Sign again** opens New signing with the document, the customer and the device filled in from the earlier signing. The details are read from the app, not carried in the page address.
+- A customer who already signed the same document again (same email or phone) is left out, and so is a copy that another part of the rule already asks to sign again (a cut off date or a new version). Those show on New signing as before.
+- Only templates with a number of days take part. Waiting, expired link and void signings never count.
+
+The record view of a signed copy that runs out within 14 days, or that should be signed again, has a link to start a new signing for the same customer.
+
+The app does not message customers about this on its own. Sending the reminder is up to you, by email or text message from New signing.
+
+API: `GET /api/waivers/expiring?days=&ran_out_days=&template=&limit=` (any staff role). MCP: the `list_expiring_waivers` tool (read only). The dashboard count is `running_out_soon` in `GET /api/dashboard`.
+
 ## What we're working on
 
-- A list of signed documents that run out soon, so you can ask customers ahead of time.
 - Prompts on the kiosk tablet and from an OpenRepairPOS ticket.

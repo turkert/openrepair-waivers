@@ -387,7 +387,8 @@
     // The shop requires two-step sign in and this account has none yet: only the account page.
     if (state.me.two_factor_setup_required) { panel.hidden = true; return showAccount(); }
     if (name === 'dashboard') return showDashboard();
-    if (name === 'new') return showNewSigning();
+    if (name === 'new') return showNewSigning(query);
+    if (name === 'expiring') return showExpiring(query);
     if (name === 'signings' && parts[1]) return showSigning(parts[1]);
     if (name === 'signings') return showSignings(query);
     if (name === 'templates' && parts[1]) return showEditor(parts[1]);
@@ -475,7 +476,8 @@
       h('div', { class: 'tiles' },
         tile(d.signed_today, 'Signed today', '#/signings?status=signed'),
         tile(d.waiting, 'Waiting to be signed', '#/signings?status=waiting'),
-        tile(d.expired_this_week, 'Links expired this week', '#/signings?status=expired')),
+        tile(d.expired_this_week, 'Links expired this week', '#/signings?status=expired'),
+        tile(d.running_out_soon ?? 0, 'Signatures running out in 14 days', '#/expiring?days=14')),
       h('h2', { text: 'Waiting to be signed' }), list,
       h('p', null, h('a', { class: 'button', href: '#/new', text: 'New signing' })));
   }
@@ -822,6 +824,7 @@
         field('Ask again for signatures made before this date (empty for none)', from),
         h('label', { class: 'choice' }, onNew, ' Ask again when a new version of this template is published'),
         vErr, vDone,
+        h('p', { class: 'small' }, h('a', { href: `#/expiring?template=${encodeURIComponent(t.template.slug)}`, text: 'See signed copies of this template that run out soon' })),
         h('div', { class: 'row' }, h('button', { type: 'button', class: 'secondary', text: 'Save rule', on: { click: async () => {
           vErr.textContent = ''; vDone.textContent = '';
           try {
@@ -869,7 +872,7 @@
     return out;
   }
 
-  async function showNewSigning() {
+  async function showNewSigning(query = new URLSearchParams()) {
     let t;
     try { t = await loadTemplates(); } catch (e) { return screen('New signing', h('p', { class: 'error', text: e.message })); }
     const usable = (t.templates || []).filter((x) => !x.archived && x.active_version);
@@ -902,6 +905,21 @@
       } catch (e) { showError(err, e); }
     }
     doc.addEventListener('change', loadStaffFields);
+
+    // Sign again (from Running out soon or a record): fill the form from an earlier signing, read
+    // by its id, so no customer details travel in the address.
+    const again = /^\d+$/.test(query.get('again') || '') ? query.get('again') : null;
+    if (again) {
+      try {
+        const old = (await api('GET', `/signings/${again}`)).signing;
+        if (usable.some((x) => x.slug === old.template.slug)) doc.value = old.template.slug;
+        inputs.name.value = old.customer.name || '';
+        inputs.phone.value = old.customer.phone || '';
+        inputs.email.value = old.customer.email || '';
+        inputs.make.value = old.device.make || '';
+        inputs.model.value = old.device.model || '';
+      } catch { /* start empty */ }
+    }
 
     // Returning customer (phase 4, see docs/VALIDITY.md): what this customer already signed and
     // whether it still counts under the template's rule. Matched by email or phone, never by name.
@@ -962,6 +980,64 @@
     field('Ticket number', inputs.ticket), condBox, staffBox, how, err, h('button', { type: 'submit', text: 'Start signing' }));
     screen('New signing', usable.length ? form : h('p', { text: 'There is no published template yet.' }));
     loadStaffFields();
+    if (again) lookUp();
+  }
+
+  // ---------- signed documents that run out soon (phase 4, see docs/VALIDITY.md)
+
+  async function showExpiring(query) {
+    const pick = (name, value, choices) => h('select', { name }, choices.map(([v, l]) => h('option', { value: String(v), text: l, selected: String(value) === String(v) })));
+    const days = pick('days', query.get('days') || '30', [[7, 'Next 7 days'], [14, 'Next 14 days'], [30, 'Next 30 days'], [60, 'Next 60 days'], [90, 'Next 90 days']]);
+    const past = pick('ran_out_days', query.get('ran_out_days') || '0', [[0, 'Leave out'], [30, 'Last 30 days'], [90, 'Last 90 days']]);
+    const tpl = h('select', { name: 'template' }, h('option', { value: '', text: 'All documents with a time limit' }));
+    try {
+      const t = await loadTemplates();
+      for (const x of t.templates || []) if (!x.archived) tpl.append(h('option', { value: x.slug, text: x.name, selected: query.get('template') === x.slug }));
+    } catch { /* the filter still works without names */ }
+    const err = errorBox();
+    const out = h('div', { class: 'stack' });
+    const params = () => {
+      const p = new URLSearchParams({ days: days.value });
+      if (past.value !== '0') p.set('ran_out_days', past.value);
+      if (tpl.value) p.set('template', tpl.value);
+      return p;
+    };
+    const form = h('form', { class: 'filters', on: { submit: (ev) => {
+      ev.preventDefault();
+      const target = `#/expiring?${params()}`;
+      if (location.hash === target) load(); else location.hash = target;
+    } } },
+    field('Runs out in', days), field('Also show those that ran out', past), field('Document', tpl),
+    h('div', { class: 'field end' }, h('button', { type: 'submit', text: 'Show' })));
+
+    async function load() {
+      err.textContent = '';
+      let r;
+      try { r = await api('GET', `/waivers/expiring?${params()}`); } catch (e) { out.replaceChildren(); return showError(err, e); }
+      if (!r.templates_with_time_limit) {
+        return out.replaceChildren(h('p', { class: 'muted', text: 'None of your templates has a time limit yet. Set one in the template editor, under How long a signature counts, and signed copies that run out show up here.' }));
+      }
+      if (!r.items.length) return out.replaceChildren(h('p', { class: 'muted', text: 'No signed documents run out in this period.' }));
+      const left = (x) => (x.state === 'ran_out' ? 'Ran out' : x.days_left === 0 ? 'Today' : x.days_left === 1 ? '1 day' : `${x.days_left} days`);
+      const rows = r.items.map((x) => h('tr', null,
+        h('td', null, h('a', { href: `#/signings/${x.signing_id}`, text: x.customer.name })),
+        h('td', { text: [x.customer.phone, x.customer.email].filter(Boolean).join(', ') }),
+        h('td', { text: x.template.name }),
+        h('td', { text: dayText(x.signed_at) }),
+        h('td', { text: dayText(x.valid_until) }),
+        h('td', null, h('span', { class: `badge ${x.state === 'ran_out' ? 'warn' : ''}`, text: left(x) })),
+        h('td', null, h('a', { class: 'button secondary', href: `#/new?again=${x.signing_id}`, text: 'Sign again', 'aria-label': `Start a new signing for ${x.customer.name}` }))));
+      out.replaceChildren(
+        h('p', { role: 'status', text: `${r.running_out} running out${r.ran_out_days ? `, ${r.ran_out} ran out` : ''}.${r.truncated ? ` Showing the first ${r.items.length}.` : ''}` }),
+        h('div', { class: 'scroll' }, h('table', null,
+          h('thead', null, h('tr', null, ['Customer', 'Contact', 'Document', 'Signed', 'Runs out', 'Left', ''].map((c) => h('th', { scope: 'col', text: c })))),
+          h('tbody', null, rows))));
+    }
+
+    screen('Running out soon',
+      h('p', { class: 'muted', text: 'Signed documents that reach the end of their time limit soon, under the rule set on each template. Customers who already signed the same document again are left out. Sign again opens New signing with their details filled in.' }),
+      form, err, out);
+    load();
   }
 
   // The QR code is drawn here in the browser by public/qr.js. Nothing is sent to an outside service.
@@ -1440,7 +1516,9 @@
     if (s.status === 'completed') lines.push(`Signed on ${when(s.completed_at)}.`);
     const validity = s.validity ? h('p', { class: `on-file-main ${VALIDITY_CLASS[s.validity.state] || ''}` }, s.validity.message,
       s.validity.newer_signing_id ? ' ' : null,
-      s.validity.newer_signing_id ? h('a', { href: `#/signings/${s.validity.newer_signing_id}`, text: 'Open the newer signed copy' }) : null) : null;
+      s.validity.newer_signing_id ? h('a', { href: `#/signings/${s.validity.newer_signing_id}`, text: 'Open the newer signed copy' }) : null,
+      !s.validity.newer_signing_id && (s.validity.state === 'resign' || (s.validity.days_left !== null && s.validity.days_left < 14)) ? ' ' : null,
+      !s.validity.newer_signing_id && (s.validity.state === 'resign' || (s.validity.days_left !== null && s.validity.days_left < 14)) ? h('a', { href: `#/new?again=${s.id}`, text: 'Start a new signing for this customer' }) : null) : null;
     if (s.status === 'expired') lines.push(`Expired on ${when(s.expires_at)}.`);
     if (s.status === 'voided') lines.push(`Voided on ${when(s.voided_at)} by ${s.voided_by || 'staff'}: ${s.void_reason}.`);
 

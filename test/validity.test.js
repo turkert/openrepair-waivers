@@ -236,3 +236,93 @@ test('validity adds no supplier anywhere: no rule key, no wording, no link', { s
   const V = require('../src/validity');
   assert.deepStrictEqual(Object.keys(V.ruleOf({})), ['valid_days', 'valid_from', 'resign_on_new_version']);
 });
+
+// ---------- signed documents that run out soon (phase 4, 2026-12-16 evening)
+
+const expiring = (q, cookie = S.tech) => api('GET', `/waivers/expiring?${new URLSearchParams(q)}`, { cookie });
+
+test('running out soon: checks its input, and lists nothing for templates without a time limit', async () => {
+  for (const q of [{ days: 0 }, { days: 366 }, { days: 'soon' }, { ran_out_days: 366 }, { ran_out_days: '-1' }, { limit: 0 }, { limit: 501 }]) {
+    const r = await expiring(q);
+    assert.equal(r.status, 400, JSON.stringify(q));
+    assert.match(r.data.error, /must be a whole number of days/);
+  }
+  assert.equal((await expiring({}, '')).status, 401);
+  const t = await api('POST', '/templates', { cookie: S.admin, body: { name: `Validity form none ${RUN}`, blocks: BLOCKS(1) } });
+  await signed(t.data.template.slug, { name: 'No Rule', email: `norule-${RUN}@example.com` });
+  const r = await expiring({ template: t.data.template.slug, days: 365 });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.templates_with_time_limit, 0);
+  assert.deepStrictEqual(r.data.items, []);
+});
+
+test('running out soon: newest copy per customer, soonest first, and ran out copies on request', async () => {
+  const t = await api('POST', '/templates', { cookie: S.admin, body: { name: `Validity form soon ${RUN}`, blocks: BLOCKS(1) } });
+  const slug = t.data.template.slug;
+  assert.equal((await api('PUT', `/templates/${slug}/validity`, { cookie: S.admin, body: { valid_days: 30 } })).status, 200);
+  const email = `soon-${RUN}@example.com`;
+  const phone = '+44 7700 8' + String(RUN).slice(-5);
+  const a = await signed(slug, { name: 'Sam Reed', email });
+  const b = await signed(slug, { name: 'Pat Hill', phone });
+  const c1 = await signed(slug, { name: 'Jo Lane', email: `jo-${RUN}@example.com` });
+  const c2 = await signed(slug, { name: 'Jo Lane', email: `JO-${RUN}@example.com` });
+  const v = await signed(slug, { name: 'Void Case', email: `void-${RUN}@example.com` });
+  assert.equal((await api('POST', `/signings/${v}/void`, { cookie: S.admin, body: { reason: 'Wrong customer' } })).status, 200);
+  await api('POST', '/signings', { cookie: S.tech, body: { template: slug, channel: 'qr', customer: { name: 'Still Waiting', email: `wait-${RUN}@example.com` } } });
+
+  const r = await expiring({ template: slug, days: 30 });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const ids = r.data.items.map((x) => x.signing_id);
+  assert.deepStrictEqual(ids, [a, b, c2], 'soonest first, the older copy of Jo and the void and waiting ones left out');
+  assert.ok(!ids.includes(c1));
+  const first = r.data.items[0];
+  assert.equal(first.state, 'running_out');
+  assert.equal(first.customer.name, 'Sam Reed');
+  assert.equal(first.customer.email, email);
+  assert.equal(first.template.slug, slug);
+  assert.ok(first.days_left >= 29 && first.days_left <= 30);
+  assert.match(first.message, /counts until \d{4}-\d{2}-\d{2} under your rule/);
+  assert.equal(r.data.running_out, 3);
+  assert.equal(r.data.truncated, false);
+  // Not yet inside a 7 day window.
+  assert.deepStrictEqual((await expiring({ template: slug, days: 7 })).data.items, []);
+  const lim = await expiring({ template: slug, days: 30, limit: 2 });
+  assert.equal(lim.data.items.length, 2);
+  assert.equal(lim.data.truncated, true);
+  // The dashboard count is a whole number.
+  assert.ok(Number.isInteger((await api('GET', '/dashboard', { cookie: S.tech })).data.running_out_soon));
+  S.soonSlug = slug; S.soonIds = [a, b, c2];
+});
+
+test('running out soon over time: 14 day count, ran out copies, signing again, and a cut off date', { skip: !NODE }, async () => {
+  const V = require('../src/validity');
+  const { now } = require('../src/clock');
+  const at = (d) => now() + d * DAY;
+  const slug = S.soonSlug;
+  const ids = (q, d) => V.expiring({ template: slug, ...q }, at(d)).items.map((x) => x.signing_id);
+  assert.deepStrictEqual(ids({ days: 14 }, 20), S.soonIds, 'runs out in about 10 days');
+  assert.ok(V.soonCount(at(20)) >= 3);
+  assert.deepStrictEqual(ids({ days: 14 }, 31), [], 'ran out, and not asked for');
+  const past = V.expiring({ template: slug, days: 14, ran_out_days: 7 }, at(31));
+  assert.deepStrictEqual(past.items.map((x) => x.signing_id), S.soonIds);
+  assert.ok(past.items.every((x) => x.state === 'ran_out' && x.days_left === 0));
+  assert.equal(past.ran_out, 3);
+  assert.match(past.items[0].message, /ran out on/);
+  assert.deepStrictEqual(ids({ days: 14, ran_out_days: 7 }, 40), [], 'ran out more than 7 days ago');
+  // Pat signs again: the older copy leaves the list.
+  const again = await signed(slug, { name: 'Pat Hill', phone: '07700 8' + String(RUN).slice(-5) });
+  assert.deepStrictEqual(ids({ days: 14 }, 20), [S.soonIds[0], S.soonIds[2], again], 'only the newest copy of Pat, last since it runs out last');
+  // A cut off date already asks everyone before it again, so they leave this list.
+  const tomorrow = new Date(at(1)).toISOString().slice(0, 10);
+  await api('PUT', `/templates/${slug}/validity`, { cookie: S.admin, body: { valid_from: tomorrow } });
+  assert.deepStrictEqual(ids({ days: 45 }, 20), []);
+  await api('PUT', `/templates/${slug}/validity`, { cookie: S.admin, body: { valid_from: null } });
+});
+
+test('running out soon reads signings through an index', { skip: !NODE }, () => {
+  const { all } = require('../src/db');
+  const V = require('../src/validity');
+  const plan = all(`EXPLAIN QUERY PLAN ${V.windowQuery()}`, 1, 'a', 'b').map((r) => r.detail).join(' | ');
+  assert.match(plan, /USING (COVERING )?INDEX/, plan);
+  assert.doesNotMatch(plan, /SCAN signings(?! USING)/, plan);
+});

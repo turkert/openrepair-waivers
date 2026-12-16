@@ -16,7 +16,7 @@ No monthly fee, no per waiver fee, no limit on documents, devices or staff. You 
 | Offline | A kiosk tablet keeps a signing going when the connection drops, keeps it on the tablet and syncs it when the connection is back |
 | Templates | Six starter templates: repair terms, data loss consent, liquid damage disclaimer, abandoned device terms, parts quality acknowledgement, collection sign off. Edit every word in the template editor, add your own points and fields, and every published version is kept with its own fingerprint (hash) |
 | Device details | Make, model, serial or IMEI, ticket number. A device condition record at intake: whether it turns on, visible damage by area, what could not be checked, notes and up to 8 photos. The customer checks it and ticks a box before signing, and it is sealed into the record with a fingerprint of every photo |
-| Returning customers | Set how long a signature counts per template: a number of days, a cut off date, or ask again on a new version. When a returning customer's email or phone is typed on New signing, staff see what is already on file and whether they should sign again |
+| Returning customers | Set how long a signature counts per template: a number of days, a cut off date, or ask again on a new version. When a returning customer's email or phone is typed on New signing, staff see what is already on file and whether they should sign again. A Running out soon list shows signed documents that reach their time limit soon, with Sign again to start a new one |
 | Archive | Search by name, phone, email, device, serial, ticket number and date. Filter by document and status. Staff notes. Void with a reason |
 | Proof | Every step is written to an append only, hash chained audit trail. Each signed record is sealed with the exact template version shown. A public verify page lets anyone check a record or a PDF copy without seeing personal data |
 | PDF | Signed copy with the signature, the audit summary and a verify code, plus an audit report |
@@ -24,7 +24,7 @@ No monthly fee, no per waiver fee, no limit on documents, devices or staff. You 
 | Staff | Unlimited users with tech, manager and admin roles, login throttling, two-step sign in with any authenticator app (an admin can require it for everyone), single sign-on with your own identity provider (Google Workspace, Microsoft Entra ID, Okta and any OpenID Connect provider), API keys |
 | Connectors | Email with your own Resend key, text messages with your own Twilio account or SMS gateway, webhooks signed with HMAC and retried for about 45 hours, a REST API, an MCP server so you can run it from ChatGPT or Claude, and a note on the OpenRepairPOS ticket |
 
-We're working on it: SMTP email when self hosting, a list of signatures that run out soon, conditional template logic, multiple signers, more languages, bulk PDF export, a website embed. See [docs/PRODUCT.md](docs/PRODUCT.md) for the full list.
+We're working on it: SMTP email when self hosting, conditional template logic, multiple signers, more languages, bulk PDF export, a website embed. See [docs/PRODUCT.md](docs/PRODUCT.md) for the full list.
 
 ## Install
 

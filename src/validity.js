@@ -24,7 +24,8 @@ const audit = require('./audit');
 const T = require('./templates');
 
 const DAY = 86400e3;
-const LIMITS = Object.freeze({ days_min: 1, days_max: 3650, phone_digits_min: 7, phone_key_digits: 9, lookups: 200, soon_days: 14 });
+const LIMITS = Object.freeze({ days_min: 1, days_max: 3650, phone_digits_min: 7, phone_key_digits: 9, lookups: 200, soon_days: 14,
+  ahead_max: 365, ahead_default: 30, past_max: 365, list_max: 500, list_default: 200 });
 const iso = (t = now()) => new Date(t).toISOString();
 
 // The same steps as the SQL in migration 13 (src/db.js). Change both together, or not at all.
@@ -181,4 +182,77 @@ function forSigning(s, at = now()) {
   return { ...st, rule: ruleOf(t), message: message(st, t.name), newer_signing_id: newer ? newer.id : null };
 }
 
-module.exports = { LIMITS, emailKey, phoneKey, ruleOf, setRule, statusOf, check, forSigning, lookupQuery, message };
+// The SQL for the signings of one template signed inside a time window. Kept apart so a test can
+// check that it reads through an index. +status keeps SQLite on the time index.
+function windowQuery() {
+  return "SELECT * FROM signings WHERE template_id = ? AND completed_at >= ? AND completed_at < ? AND +status = 'completed' ORDER BY completed_at";
+}
+
+function wholeDays(v, name, min, max, dflt) {
+  if (v === undefined || v === null || v === '') return dflt;
+  const n = typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : v;
+  if (!Number.isInteger(n) || n < min || n > max) throw new AppError(`${name} must be a whole number of days from ${min} to ${max}`);
+  return n;
+}
+
+// A newer signed copy of the same template for the same customer (same email key or phone key).
+function newerFor(s) {
+  for (const column of ['email_key', 'phone_key']) {
+    if (!s[column]) continue;
+    const n = get(`SELECT id FROM signings WHERE ${column} = ? AND template_id = ? AND completed_at > ? AND +status = 'completed' LIMIT 1`, s[column], s.template_id, s.completed_at);
+    if (n) return n.id;
+  }
+  return null;
+}
+
+// GET /api/waivers/expiring?days=&ran_out_days=&template=&limit= : signed documents that run out
+// in the next `days` days (default 30) under their template's time limit, and with ran_out_days
+// also those that ran out in that many past days. Only templates with a time limit (valid_days)
+// take part; a cut off date or a new version asks for a new signature at once, which the returning
+// customer check already shows. A copy is left out when the same customer (same email or phone)
+// signed the same document again later, or when another rule of the template already asks for a
+// new signature. Voided, waiting and expired link signings never count. Soonest first.
+function expiring(q = {}, at = now()) {
+  const days = wholeDays(q.days, 'days', 1, LIMITS.ahead_max, LIMITS.ahead_default);
+  const past = wholeDays(q.ran_out_days, 'ran_out_days', 0, LIMITS.past_max, 0);
+  const limit = wholeDays(q.limit, 'limit', 1, LIMITS.list_max, LIMITS.list_default);
+  let templates;
+  if (q.template) templates = [T.findTemplate(q.template)];
+  else templates = all('SELECT * FROM templates WHERE valid_days IS NOT NULL AND archived = 0 ORDER BY id');
+  const items = [];
+  for (const t of templates) {
+    if (t.valid_days === null || t.valid_days === undefined) continue;
+    // Runs out between (at - past days) and (at + days): signed valid_days before that.
+    const from = iso(at - (past + t.valid_days) * DAY);
+    const to = iso(at + (days - t.valid_days) * DAY);
+    for (const s of all(windowQuery(), t.id, from, to)) {
+      const st = statusOf(s, t, at);
+      const keep = (st.state === 'valid' && st.valid_until) || (st.state === 'resign' && st.reason === 'expired');
+      if (!keep || newerFor(s)) continue;
+      items.push({
+        signing_id: s.id, record_id: s.record_id, version: s.version,
+        template: { id: t.id, slug: t.slug, name: t.name },
+        customer: { name: s.customer_name, phone: s.customer_phone, email: s.customer_email },
+        ticket_number: s.ticket_number,
+        state: st.state === 'valid' ? 'running_out' : 'ran_out',
+        signed_at: st.signed_at, valid_until: st.valid_until, days_left: st.state === 'valid' ? st.days_left : 0,
+        message: message(st, t.name),
+      });
+    }
+  }
+  items.sort((a, b) => (a.valid_until < b.valid_until ? -1 : a.valid_until > b.valid_until ? 1 : a.signing_id - b.signing_id));
+  return {
+    days, ran_out_days: past, total: items.length, truncated: items.length > limit,
+    running_out: items.filter((x) => x.state === 'running_out').length,
+    ran_out: items.filter((x) => x.state === 'ran_out').length,
+    templates_with_time_limit: templates.filter((t) => t.valid_days !== null && t.valid_days !== undefined).length,
+    items: items.slice(0, limit),
+  };
+}
+
+// The dashboard count: signed documents that run out in the next 14 days.
+function soonCount(at = now()) {
+  return expiring({ days: LIMITS.soon_days, limit: LIMITS.list_max }, at).running_out;
+}
+
+module.exports = { LIMITS, emailKey, phoneKey, ruleOf, setRule, statusOf, check, forSigning, lookupQuery, message, expiring, soonCount, windowQuery };

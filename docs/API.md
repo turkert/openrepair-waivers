@@ -54,6 +54,7 @@ The table below is checked by `test/api-docs.test.js`: a route in the code that 
 | `DELETE /api/templates/:id/draft` | manager | Throw the draft away |
 | `PUT /api/templates/:id/validity` | manager | Set how long a signature on this template counts: `valid_days` (1 to 3650 or null), `valid_from` (cut off date YYYY-MM-DD or null), `resign_on_new_version` (true or false). See docs/VALIDITY.md |
 | `GET /api/waivers/check` | tech | Returning customer lookup by `email` and or `phone`, optional `template`: the newest signed document per template and whether it still counts (`valid`, `resign` with a reason, `no_rule`, or `none` for the asked template) |
+| `GET /api/waivers/expiring` | tech | Signed documents that run out soon under their template's time limit, soonest first: `days` ahead (1 to 365, default 30), `ran_out_days` to also list those that ran out in that many past days (0 to 365, default 0), optional `template`, `limit` (1 to 500, default 200). Each item has the signing and record id, template, customer name, phone and email, ticket, `state` (`running_out` or `ran_out`), `signed_at`, `valid_until`, `days_left` and a message. A customer who signed the same document again later is left out. See docs/VALIDITY.md |
 | `GET /api/events` | manager | Audit events: `signing_id`, `type`, `after`, `limit` |
 | `GET /api/events/verify` | manager | Walk the whole audit chain |
 | `POST /api/events/trim` | admin | Blank IP addresses and browser details on events before a date: `before` |

@@ -29,7 +29,7 @@ The menu shows Dashboard, New signing, Signings, Templates and Kiosk to every st
 
 ## Dashboard
 
-- Three counts: documents signed today, signings waiting to be signed, and links that expired in the last seven days. Each count opens the signings list with the matching filter.
+- Four counts: documents signed today, signings waiting to be signed, links that expired in the last seven days, and signed documents that run out in the next 14 days under their template's rule. The first three open the signings list with the matching filter; the last opens Running out soon.
 - The ten newest signings that are still waiting.
 - The parts supplier panel (see below).
 
@@ -46,6 +46,8 @@ Pick the document, enter the customer's name, phone and email, the device make, 
 The link works once and is shown only once. If it is lost, void the signing and start a new one. With email set up (Settings, Email), Send by email sends a fresh link to the customer email. With text messages set up (Settings, Text messages), Send by text message sends one to the customer phone. Either way the link on screen stops working, so the customer uses the one they received. If the email or text fails, the link stays on screen to copy. A waiting signing has the same buttons on its page.
 
 Returning customers: once you pick the document and type an email or a phone, the form shows what this customer already signed and whether it still counts under the template's rule, or that they should sign again. Other signed documents on file are listed under it. Check the name shown with each result: customers are matched by email or phone only. See docs/VALIDITY.md.
+
+Running out soon (from the dashboard tile or the template editor) lists signed documents that reach the end of their time limit in the next 7 to 90 days, with the customer's phone and email, soonest first. Sign again opens New signing with the document, customer and device filled in from the earlier signing (`#/new?again=<signing id>`; the details are read from the app, not carried in the address). See docs/VALIDITY.md.
 
 Open Device condition on the same form to write down how the device came in. Photos are added on the signing's own page, where the next screen links to. The description and photos can be changed until the customer agrees to sign on screen. See docs/CONDITION.md.
 
@@ -104,7 +106,7 @@ The template editor shows "Need parts for this job? Browse parts on Parts4Cells"
 
 | Method and path | Lowest role | What it does |
 | --- | --- | --- |
-| GET /api/dashboard | tech | Counts, the waiting list and the parts supplier panel data. Optional `day_start` (ISO time, within the last 36 hours) |
+| GET /api/dashboard | tech | Counts (with `running_out_soon`), the waiting list and the parts supplier panel data. Optional `day_start` (ISO time, within the last 36 hours) |
 | GET /api/signings | tech | `q`, `status` (all, waiting, signed, expired, void), `template` (id or slug), `from`, `to` (YYYY-MM-DD), `before` (last id seen), `limit` (1 to 200, default 50) |
 | GET /api/signings/:id | tech | The signing, its marks, events, notes and record summary |
 | POST /api/signings/:id/notes | tech | `{ "text": "..." }` adds a staff note |

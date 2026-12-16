@@ -201,6 +201,7 @@ const MATRIX = [
   // Waiver validity and re-sign prompts (phase 4).
   ['PUT', '/templates/:id/validity', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['GET', '/waivers/check', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
+  ['GET', '/waivers/expiring', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['GET', '/events', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['GET', '/events/verify', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['POST', '/events/trim', { none: 401, tech: 403, manager: 403, admin: 'ok' }],

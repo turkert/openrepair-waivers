@@ -134,6 +134,7 @@ add('DELETE', '/templates/:id/draft', 'manager', (c) => T.discardDraft(c.params.
 // Waiver validity and re-sign prompts (phase 4, see src/validity.js and docs/VALIDITY.md).
 add('PUT', '/templates/:id/validity', 'manager', (c) => VAL.setRule(c.params.id, c.body, c.who));
 add('GET', '/waivers/check', 'tech', (c) => VAL.check(c.query));
+add('GET', '/waivers/expiring', 'tech', (c) => VAL.expiring(c.query));
 
 // ---- audit trail (MVP item 5). Reading it is for managers; blanking client details is for admins.
 add('GET', '/events', 'manager', (c) => audit.list(c.query));

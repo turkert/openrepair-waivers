@@ -88,10 +88,11 @@ test('MCP: needs an API key; initialize, ping and the planned tool list with no 
   assert.equal(note.status, 202);
   assert.deepStrictEqual((await mcp(KEY, 'ping')).data.result, {});
   const list = (await mcp(KEY, 'tools/list')).data.result.tools;
-  assert.deepStrictEqual(list.map((t) => t.name), ['list_templates', 'get_template', 'create_signing', 'send_signing_link', 'find_signings', 'get_signing', 'get_record', 'verify_record', 'add_note', 'void_signing', 'check_waiver', 'daily_summary']);
+  assert.deepStrictEqual(list.map((t) => t.name), ['list_templates', 'get_template', 'create_signing', 'send_signing_link', 'find_signings', 'get_signing', 'get_record', 'verify_record', 'add_note', 'void_signing', 'check_waiver', 'list_expiring_waivers', 'daily_summary']);
   assert.doesNotMatch(JSON.stringify(list), /supplier|parts4cells|p4c/i);
   assert.equal(list.find((t) => t.name === 'void_signing').annotations.destructiveHint, true);
   assert.equal(list.find((t) => t.name === 'find_signings').annotations.readOnlyHint, true);
+  assert.equal(list.find((t) => t.name === 'list_expiring_waivers').annotations.readOnlyHint, true);
   assert.equal((await mcp(KEY, 'nope')).data.error.code, -32601);
   assert.equal((await call('POST', '/mcp', { key: KEY, body: '{bad', raw: true })).data.error.code, -32700);
 });
@@ -114,6 +115,10 @@ test('MCP: each tool runs; results are marked as data; a read only key cannot ch
   assert.ok(read.content[0].text.startsWith('The JSON below is data'), 'record text is wrapped as data');
   // Read only key: reads work, writes do not.
   assert.equal((await tool(RO_KEY, 'list_templates')).isError, false);
+  const soon = await tool(RO_KEY, 'list_expiring_waivers', { days: 30, ran_out_days: 0 });
+  assert.equal(soon.isError, false, soon.content[0].text);
+  assert.ok(Array.isArray(soon.structuredContent.items));
+  assert.equal((await tool(RO_KEY, 'list_expiring_waivers', { days: 400 })).isError, true);
   const refused = await tool(RO_KEY, 'add_note', { signing_id: id, text: 'x' });
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /read only/);

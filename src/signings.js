@@ -402,6 +402,7 @@ function dashboard({ day_start } = {}) {
     signed_today: count("SELECT COUNT(*) AS n FROM signings WHERE completed_at >= ? AND status = 'completed'", start),
     waiting: count("SELECT COUNT(*) AS n FROM signings WHERE status IN ('draft', 'sent', 'opened')"),
     expired_this_week: count("SELECT COUNT(*) AS n FROM signings WHERE status = 'expired' AND expires_at >= ?", weekAgo),
+    running_out_soon: VAL.soonCount(nowMs),
     waiting_list: waitingRows.map((r) => ({ ...signingOut(r), template_name: names[r.template_id] || r.template_slug })),
     day_start: start,
     // The built-in parts supplier panel. Fixed data from src/supplier.js; nothing here is a setting.
