@@ -57,6 +57,7 @@ It also runs on Node.js 22.5 or newer on the shop's own computer, with the data 
 - Six starter templates: repair terms, data loss consent, liquid damage disclaimer, abandoned device terms, parts quality acknowledgement, collection sign off.
 - Every word is editable in the template editor, with preview as customer and drafts. Shops add their own points, tick boxes, initials and fields. Prices, periods and warranty terms are blank fields the shop fills in.
 - Every published version is kept and fingerprinted. A signed record always points to the exact version the customer saw.
+- Conditional blocks: a heading, paragraph, point or field can be shown only when an earlier staff or customer field has a given answer (is one of, is not one of, has an answer, has no answer). Staff answers settle it when the signing is made; customer answers show or hide blocks on the sign page as they answer. A hidden block is never required. The sealed record holds only what the customer was shown and lists the block numbers left out. See docs/TEMPLATES.md.
 
 ### Returning customers
 - Per template, the shop sets how long a signature counts: a number of days after signing, a cut off date for older signatures, and whether a new version asks for a new signature. Any of them, or none. A change is an audit event; signed records are never changed.
@@ -100,7 +101,7 @@ Staff screens link to the Parts4Cells catalog (a wholesale phone parts supplier)
 
 ## We're working on it
 
-SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, the signed copy link by text message, re sign prompts on the kiosk and from an OpenRepairPOS ticket, conditional logic in templates, multiple signers, more languages with a bundled font for PDFs, bulk PDF export, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
+SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, the signed copy link by text message, re sign prompts on the kiosk and from an OpenRepairPOS ticket, multiple signers, more languages with a bundled font for PDFs, bulk PDF export, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
 
 ## Things not to claim
 

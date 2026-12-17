@@ -13,6 +13,7 @@ const { now } = require('./clock');
 const { canonical, sha256 } = require('./canonical');
 const { STARTER_TEMPLATES } = require('./starter-templates');
 const audit = require('./audit');
+const CONDITIONS = require('./conditions');
 
 // Shown on every template screen and returned with every template response.
 const NOTICE = 'These templates are a starting point, not legal advice. Laws differ by place. Have a lawyer in your area review your documents before you use them.';
@@ -75,7 +76,20 @@ function normalizeBlocks(blocks) {
   if (!blocks.length) throw new AppError('A template needs at least one block');
   if (blocks.length > LIMITS.blocks) throw new AppError(`A template can hold at most ${LIMITS.blocks} blocks`);
   const ids = new Set();
+  const fieldsBefore = {};
   const out = blocks.map((b, i) => {
+    const where = `Block ${i + 1}`;
+    const clean = normalizeBlock(b, i, ids);
+    // show_if (phase 4): kept only when given, so a template without conditions hashes as before.
+    const showIf = b && typeof b === 'object' ? CONDITIONS.normalizeShowIf(b.show_if, where, fieldsBefore, clean) : null;
+    if (clean.type === 'field') fieldsBefore[clean.id] = clean;
+    return showIf ? { ...clean, show_if: showIf } : clean;
+  });
+  return checkWhole(out);
+}
+
+function normalizeBlock(b, i, ids) {
+  {
     const where = `Block ${i + 1}`;
     if (!b || typeof b !== 'object' || Array.isArray(b)) throw new AppError(`${where} is not an object`);
     if (!BLOCK_TYPES.includes(b.type)) throw new AppError(`${where}: type must be one of ${BLOCK_TYPES.join(', ')}`);
@@ -87,13 +101,13 @@ function normalizeBlocks(blocks) {
     };
     switch (b.type) {
       case 'heading':
-        checkKeys(b, ['type', 'text'], where);
+        checkKeys(b, ['type', 'text', 'show_if'], where);
         return { type: 'heading', text: cleanText(b.text, `${where} text`, LIMITS.heading) };
       case 'paragraph':
-        checkKeys(b, ['type', 'text'], where);
+        checkKeys(b, ['type', 'text', 'show_if'], where);
         return { type: 'paragraph', text: cleanText(b.text, `${where} text`, LIMITS.paragraph) };
       case 'clause': {
-        checkKeys(b, ['type', 'id', 'text', 'ack', 'required'], where);
+        checkKeys(b, ['type', 'id', 'text', 'ack', 'required', 'show_if'], where);
         const ack = b.ack ?? 'checkbox';
         if (!ACKS.includes(ack)) throw new AppError(`${where}: ack must be one of ${ACKS.join(', ')}`);
         const required = bool(b.required, `${where} required`);
@@ -101,7 +115,7 @@ function normalizeBlocks(blocks) {
         return { type: 'clause', id: id(), text: cleanText(b.text, `${where} text`, LIMITS.clause), ack, required };
       }
       case 'field': {
-        checkKeys(b, ['type', 'id', 'label', 'kind', 'options', 'filled_by', 'required', 'value'], where);
+        checkKeys(b, ['type', 'id', 'label', 'kind', 'options', 'filled_by', 'required', 'value', 'show_if'], where);
         const kind = b.kind ?? 'text';
         if (!FIELD_KINDS.includes(kind)) throw new AppError(`${where}: kind must be one of ${FIELD_KINDS.join(', ')}`);
         const filledBy = b.filled_by ?? 'staff';
@@ -132,13 +146,15 @@ function normalizeBlocks(blocks) {
         return { type: 'field', id: id(), label: cleanText(b.label, `${where} label`, LIMITS.label), kind, options, filled_by: filledBy, required: bool(b.required, `${where} required`), value };
       }
       case 'signature':
-        checkKeys(b, ['type', 'id', 'label', 'typed_name_required'], where);
+        checkKeys(b, ['type', 'id', 'label', 'typed_name_required', 'show_if'], where);
         return { type: 'signature', id: id(), label: cleanText(b.label, `${where} label`, LIMITS.label), typed_name_required: b.typed_name_required === undefined ? true : bool(b.typed_name_required, `${where} typed_name_required`) };
       default:
         throw new AppError(`${where}: unknown type`);
     }
-  });
+  }
+}
 
+function checkWhole(out) {
   const signatures = out.filter((b) => b.type === 'signature').length;
   if (signatures === 0) throw new AppError('Add a Signature block before you publish.');
   if (signatures > 1) throw new AppError(`Use only one Signature block. This template has ${signatures}.`);

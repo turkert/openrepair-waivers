@@ -203,6 +203,41 @@
     return { node, box };
   }
 
+  // <conditions> Conditional blocks (phase 4). Kept in step with met() and visibility() in
+  // src/conditions.js; test/conditions.test.js runs this copy and the server copy on the same cases.
+  function showIfMet(cond, value) {
+    const filled = !(value === null || value === undefined || value === '');
+    if (cond.op === 'filled') return filled;
+    if (cond.op === 'empty') return !filled;
+    const hit = filled && cond.values.some((x) => String(x) === String(value));
+    if (cond.op === 'is') return hit;
+    if (cond.op === 'is_not') return filled && !hit;
+    return false;
+  }
+  // items: [{ b, shown }] in block order. valueOf(id) gives the customer's answer, or undefined when
+  // the field is not on the page (left out because staff answers hid it). Sets shown on each item.
+  function applyConditions(items, valueOf) {
+    const hidden = new Set();
+    for (const it of items) {
+      let shown = true;
+      if (it.b.show_if) {
+        const v = valueOf(it.b.show_if.field);
+        shown = v !== undefined && !hidden.has(it.b.show_if.field) && showIfMet(it.b.show_if, v);
+      }
+      if (it.b.type === 'field' && !shown) hidden.add(it.b.id);
+      it.shown = shown;
+    }
+    return items;
+  }
+  // </conditions>
+
+  // A typed number as the server reads it, so "07" meets a condition on 7.
+  function answerOf(b, input) {
+    const v = input.value.trim();
+    if (b.kind === 'number' && /^-?\d{1,15}$/.test(v)) return String(Number(v));
+    return v;
+  }
+
   function renderDocument() {
     const d = state.document; const w = state.wording;
     const marks = Object.assign({}, state.marks);
@@ -211,11 +246,13 @@
     const parts = [el('p', { text: w.top_line }), el('h1', { text: d.title })];
     const cond = conditionSection(state.condition);
     if (cond) parts.push(cond.node);
-    let n = 0;
-    const clauseCount = d.blocks.filter((b) => b.type === 'clause').length;
     let sigBlock = null;
+    // Each block's node, so blocks with a condition can be shown or hidden as the customer answers.
+    const items = [];
+    const fieldBlocks = {};
 
     for (const b of d.blocks) {
+      const before = parts.length;
       if (b.type === 'heading') parts.push(el('h2', { text: b.text }));
       else if (b.type === 'paragraph') parts.push(el('p', { text: b.text }));
       else if (b.type === 'field' && b.filled_by !== 'customer') parts.push(el('p', {}, el('strong', { text: b.label + ': ' }), b.value === null || b.value === undefined ? w.empty_value : String(b.value)));
@@ -225,11 +262,14 @@
         if (b.kind === 'choice') input = el('select', { id }, el('option', { value: '', text: '' }), ...b.options.map((o) => el('option', { value: o, text: o })));
         else input = el('input', { id, type: b.kind === 'date' ? 'date' : 'text', inputmode: b.kind === 'number' ? 'numeric' : null, autocomplete: 'off' });
         customer[b.id] = input;
+        fieldBlocks[b.id] = b;
+        input.addEventListener('input', refresh);
+        input.addEventListener('change', refresh);
         parts.push(el('div', { class: 'field' }, el('label', { for: id, text: b.label + (b.required ? '' : ' (optional)') }), input));
       } else if (b.type === 'clause') {
-        n += 1;
         const item = el('li', { class: 'check clause' + (marks[b.id] ? ' marked' : '') });
-        const num = el('span', { class: 'num', text: 'Point ' + n + ' of ' + clauseCount + (b.required ? '' : ' (optional)') + '. ' });
+        const num = el('span', { class: 'num' });
+        const boxLabel = el('label', { for: 'c-' + b.id, class: 'sr' });
         const text = el('span', {}, num, b.text);
         if (b.ack === 'checkbox') {
           const box = el('input', { type: 'checkbox', id: 'c-' + b.id, checked: !!marks[b.id], disabled: !!marks[b.id] });
@@ -242,7 +282,7 @@
             if (!r.ok) { box.checked = false; box.disabled = false; if (r.status === 410) return showGone(r.data.error); err.textContent = r.data.error; return; }
             marks[b.id] = 'ticked'; item.classList.add('marked');
           });
-          item.append(el('label', { for: 'c-' + b.id, class: 'sr', text: 'Point ' + n }), box, text);
+          item.append(boxLabel, box, text);
         } else if (b.ack === 'initials') {
           const id = 'i-' + b.id;
           const input = el('input', { id, maxlength: 6, autocomplete: 'off', value: marks[b.id] || '', disabled: !!marks[b.id] });
@@ -259,8 +299,27 @@
           item.append(el('div', {}, text, el('div', { class: 'initials' }, el('label', { for: id, text: w.initials_label }), input, add)));
         } else item.append(text);
         parts.push(el('ul', { class: 'clause' }, item));
+        items.push({ b, node: parts[parts.length - 1], num, boxLabel });
+        continue;
       } else if (b.type === 'signature') sigBlock = b;
+      if (parts.length > before) items.push({ b, node: parts[parts.length - 1] });
     }
+
+    // Show or hide blocks with a condition, and number the points the customer can see.
+    function refresh() {
+      applyConditions(items, (id) => (customer[id] ? answerOf(fieldBlocks[id], customer[id]) : undefined));
+      const clauses = items.filter((it) => it.b.type === 'clause' && it.shown);
+      for (const it of items) {
+        it.node.hidden = !it.shown;
+        if (it.num) {
+          const k = clauses.indexOf(it) + 1;
+          it.num.textContent = k ? 'Point ' + k + ' of ' + clauses.length + (it.b.required ? '' : ' (optional)') + '. ' : '';
+          it.boxLabel.textContent = 'Point ' + k;
+        }
+      }
+    }
+    const shownNow = (b) => { const it = items.find((x) => x.b === b); return !it || it.shown; };
+    refresh();
 
     // Signature: the typed name, then a drawn or typed mark. Both paths sit on this screen.
     const nameInput = el('input', { id: 'typed-name', autocomplete: 'name' });
@@ -286,7 +345,7 @@
       if (cond && !cond.box.checked) { err.textContent = state.condition.wording.ack_missing; cond.box.focus(); return; }
       if (method === 'drawn' && pad.empty()) { err.textContent = w.empty_pad; return; }
       const fields = {};
-      Object.entries(customer).forEach(([id, input]) => { if (input.value !== '') fields[id] = input.value; });
+      Object.entries(customer).forEach(([id, input]) => { if (input.value !== '' && shownNow(fieldBlocks[id])) fields[id] = input.value; });
       const signature = method === 'drawn' ? pad.value() : { method: 'typed', text: typedText.value, confirmed: typedBox.checked, confirm_label: w.typed_confirm };
       signButton.disabled = true;
       const payload = { fields, typed_name: nameInput.value, signature, button_label: w.sign_button };
@@ -295,7 +354,7 @@
       signButton.disabled = false;
       if (noConnection(r) && canGoOffline()) {
         // Required points not marked yet are checked here the same way the app checks them.
-        const missing = d.blocks.filter((b) => b.type === 'clause' && b.required && b.ack !== 'none' && !marks[b.id]);
+        const missing = d.blocks.filter((b) => b.type === 'clause' && b.required && b.ack !== 'none' && !marks[b.id] && shownNow(b));
         if (missing.length) { err.textContent = w.clause_not_marked; return; }
         if (!nameInput.value.trim() && sigBlock && sigBlock.typed_name_required) { err.textContent = 'Your full name is missing'; nameInput.focus(); return; }
         try {

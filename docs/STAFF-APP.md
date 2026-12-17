@@ -37,7 +37,7 @@ The menu shows Dashboard, New signing, Signings, Templates and Kiosk to every st
 
 ## New signing
 
-Pick the document, enter the customer's name, phone and email, the device make, model and serial or IMEI, and the ticket number. Any field the template asks staff to fill in (for example the fault described by the customer) appears under them. Then choose how the customer will sign:
+Pick the document, enter the customer's name, phone and email, the device make, model and serial or IMEI, and the ticket number. Any field the template asks staff to fill in (for example the fault described by the customer) appears under them. A staff field with a condition shows only when an earlier staff answer calls for it, and is only required then. Then choose how the customer will sign:
 
 - Hand them this tablet: when the shop has kiosk tablets, pick one and the document opens on it within a few seconds (see docs/KIOSK.md). Pick This device, or have no kiosk yet, and the next screen has an Open on this tablet button.
 - Show a QR code for their phone: the next screen shows a QR code the customer scans with their phone camera, the same link to copy, and a Print the code button. The code is drawn in the browser by the app itself; nothing is sent to an outside service.
@@ -94,7 +94,7 @@ Managers and admins can void a signing. A reason is required. Voiding stops the 
 
 ## Templates
 
-The Templates screen lists every template, archived ones included, with its current version, when it was last published and whether a draft is waiting, under the not legal advice notice. Managers and admins get New template, Edit and Archive (or Bring back). The template editor is described in docs/TEMPLATES.md. Beside the parts quality acknowledgement template only, the editor shows a parts link to Parts4Cells in its side column, outside the document text.
+The Templates screen lists every template, archived ones included, with its current version, when it was last published and whether a draft is waiting, under the not legal advice notice. Managers and admins get New template, Edit and Archive (or Bring back). The template editor is described in docs/TEMPLATES.md, including Show only when, which shows a block only for some staff or customer answers. Beside the parts quality acknowledgement template only, the editor shows a parts link to Parts4Cells in its side column, outside the document text.
 
 Under the editor, managers and admins set How long a signature counts for the template: a number of days, a cut off date, and whether a new version asks for a new signature. Save rule saves it straight away, without publishing a new version, since it is not part of the text the customer signs. See docs/VALIDITY.md.
 

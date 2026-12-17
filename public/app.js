@@ -29,6 +29,29 @@
     return el;
   }
 
+  // <conditions> Conditional blocks (phase 4). Kept in step with met() in src/conditions.js;
+  // test/conditions.test.js runs this copy, the sign page copy and the server copy on the same cases.
+  function showIfMet(cond, value) {
+    const filled = !(value === null || value === undefined || value === '');
+    if (cond.op === 'filled') return filled;
+    if (cond.op === 'empty') return !filled;
+    const hit = filled && cond.values.some((x) => String(x) === String(value));
+    if (cond.op === 'is') return hit;
+    if (cond.op === 'is_not') return filled && !hit;
+    return false;
+  }
+  // </conditions>
+
+  const SHOW_OPS = [['is', 'is one of'], ['is_not', 'is not one of'], ['filled', 'has an answer'], ['empty', 'has no answer']];
+  // "Shown only when Liquid found is Yes", for the editor and the preview.
+  function conditionText(cond, blocks) {
+    const f = blocks.find((x) => x.type === 'field' && x.id === cond.field);
+    const name = f ? (f.label || f.id) : cond.field;
+    if (cond.op === 'filled') return `Shown only when ${name} has an answer`;
+    if (cond.op === 'empty') return `Shown only when ${name} has no answer`;
+    return `Shown only when ${name} ${cond.op === 'is_not' ? 'is not' : 'is'} ${(cond.values || []).join(' or ')}`;
+  }
+
   class ApiError extends Error {
     constructor(message, status) { super(message); this.status = status; }
   }
@@ -584,6 +607,7 @@
     const points = blocks.filter((b) => b.type === 'clause').length;
     let n = 0;
     for (const b of blocks) {
+      if (b.show_if && b.show_if.field) out.push(h('p', { class: 'muted small show-if-note', text: `[${conditionText(b.show_if, blocks)}]` }));
       if (b.type === 'heading') out.push(h('h2', { text: previewText(b.text, blocks) }));
       else if (b.type === 'paragraph') out.push(h('p', { class: 'pre', text: previewText(b.text, blocks) }));
       else if (b.type === 'clause') {
@@ -717,8 +741,68 @@
       if (b.type === 'signature') {
         body.push(field('Label', input('input', { maxlength: 200 }, b.label, (v) => { b.label = v; })),
           checkbox('Ask for the typed full name too', b.typed_name_required !== false, (v) => { b.typed_name_required = v; }), idBox());
-      }
+      } else body.push(conditionBox(b, i));
       return h('li', { class: 'block' }, h('div', { class: 'row block-head' }, h('strong', { text: `${i + 1}. ${BLOCK_NAME[b.type] || b.type}` }), tools), ...body);
+    }
+
+    // Show only when (phase 4): the block is shown only for some answers to an earlier staff or
+    // customer field. A staff field can only depend on another staff field.
+    function conditionBox(b, i) {
+      const candidates = ed.blocks.slice(0, i).filter((f) => f.type === 'field' && f.id && f.filled_by !== 'shop'
+        && !(b.type === 'field' && (b.filled_by || 'staff') === 'staff' && f.filled_by !== 'staff'));
+      const wrap = h('fieldset', { class: 'show-if' });
+      const on = h('input', { type: 'checkbox', checked: !!b.show_if });
+      const fieldSel = h('select', { 'aria-label': 'Field it depends on' }, candidates.map((f) => h('option', { value: f.id, text: f.label || f.id })));
+      const opSel = h('select', { 'aria-label': 'Condition' }, SHOW_OPS.map(([v, l]) => h('option', { value: v, text: l })));
+      const valuesBox = h('div', { class: 'show-if-values' });
+      const summary = h('p', { class: 'muted small' });
+      const parts = h('div', { class: 'row show-if-row' }, fieldSel, opSel);
+      function current() { return candidates.find((f) => f.id === fieldSel.value); }
+      function drawValues() {
+        const f = current();
+        valuesBox.replaceChildren();
+        if (!f || !b.show_if || !['is', 'is_not'].includes(b.show_if.op)) { summary.textContent = b.show_if && f ? conditionText(b.show_if, ed.blocks) : ''; return; }
+        if (f.kind === 'choice') {
+          for (const o of f.options || []) {
+            const box = h('input', { type: 'checkbox', checked: (b.show_if.values || []).includes(o) });
+            box.addEventListener('change', () => {
+              const set = new Set(b.show_if.values || []);
+              if (box.checked) set.add(o); else set.delete(o);
+              b.show_if.values = (f.options || []).filter((x) => set.has(x));
+              touch(); summary.textContent = conditionText(b.show_if, ed.blocks);
+            });
+            valuesBox.append(h('label', { class: 'choice' }, box, ' ', o));
+          }
+        } else if (f.kind === 'number') {
+          valuesBox.append(field('Numbers, separated by commas', input('input', { inputmode: 'numeric', autocomplete: 'off' }, (b.show_if.values || []).join(', '), (v) => {
+            b.show_if.values = v.split(',').map((x) => x.trim()).filter(Boolean).map((x) => (/^-?\d+$/.test(x) ? Number(x) : x));
+            summary.textContent = conditionText(b.show_if, ed.blocks);
+          })));
+        } else valuesBox.append(h('p', { class: 'hint', text: 'For a text or date field, pick has an answer or has no answer.' }));
+        summary.textContent = conditionText(b.show_if, ed.blocks);
+      }
+      function sync() {
+        parts.hidden = !b.show_if; valuesBox.hidden = !b.show_if;
+        if (b.show_if) {
+          if (!candidates.some((f) => f.id === b.show_if.field)) b.show_if.field = candidates[0] ? candidates[0].id : '';
+          fieldSel.value = b.show_if.field; opSel.value = b.show_if.op || 'is';
+        }
+        drawValues();
+      }
+      on.addEventListener('change', () => {
+        b.show_if = on.checked ? { field: candidates[0] ? candidates[0].id : '', op: 'is', values: [] } : undefined;
+        if (!on.checked) delete b.show_if;
+        touch(); sync();
+      });
+      fieldSel.addEventListener('change', () => { b.show_if.field = fieldSel.value; b.show_if.values = []; touch(); drawValues(); });
+      opSel.addEventListener('change', () => { b.show_if.op = opSel.value; if (!['is', 'is_not'].includes(opSel.value)) b.show_if.values = []; touch(); drawValues(); });
+      if (!candidates.length) {
+        if (b.show_if) wrap.append(h('p', { class: 'hint', text: 'This block depends on a field that is no longer placed before it. Move the field up or remove the condition.' }));
+        else return h('p', { class: 'muted small', text: 'Show only when: add a staff or customer field above this block to show it only for some answers.' });
+      }
+      wrap.append(h('legend', { text: 'Show only when' }), h('label', { class: 'choice' }, on, ' ', 'Show this block only for some answers'), parts, valuesBox, summary);
+      sync();
+      return wrap;
     }
 
     function draw() { list.replaceChildren(...ed.blocks.map(blockCard)); }
@@ -733,6 +817,8 @@
     const payload = () => ({ blocks: ed.blocks.map((b) => {
       const c = { ...b };
       if (c.type === 'field') { if (c.kind !== 'choice') delete c.options; if (c.value === '' || c.value === null) delete c.value; }
+      if (!c.show_if) delete c.show_if;
+      else if (!['is', 'is_not'].includes(c.show_if.op)) c.show_if = { field: c.show_if.field, op: c.show_if.op };
       return c;
     }), editor_note: ed.note || undefined });
 
@@ -899,12 +985,33 @@
           let input;
           if (b.kind === 'choice') input = h('select', { required: b.required }, h('option', { value: '', text: 'Choose' }), b.options.map((o) => h('option', { value: o, text: o })));
           else input = h('input', { type: b.kind === 'date' ? 'date' : b.kind === 'number' ? 'number' : 'text', required: b.required, maxlength: 500 });
-          staffFields.push({ id: b.id, kind: b.kind, input });
-          staffBox.append(field(b.label + (b.required ? '' : ' (optional)'), input));
+          const wrap = field(b.label + (b.required ? '' : ' (optional)'), input);
+          staffFields.push({ id: b.id, kind: b.kind, required: b.required, show_if: b.show_if || null, input, wrap, shown: true });
+          input.addEventListener('input', staffConditions);
+          input.addEventListener('change', staffConditions);
+          staffBox.append(wrap);
         }
+        staffConditions();
       } catch (e) { showError(err, e); }
     }
     doc.addEventListener('change', loadStaffFields);
+
+    // A staff field with a condition (phase 4) shows only for some answers to an earlier staff field.
+    function staffConditions() {
+      const hidden = new Set();
+      for (const f of staffFields) {
+        let shown = true;
+        if (f.show_if) {
+          const dep = staffFields.find((x) => x.id === f.show_if.field);
+          const v = dep ? (dep.kind === 'number' && /^-?\d+$/.test(dep.input.value.trim()) ? String(Number(dep.input.value.trim())) : dep.input.value.trim()) : '';
+          shown = !!dep && !hidden.has(dep.id) && showIfMet(f.show_if, v);
+        }
+        if (!shown) hidden.add(f.id);
+        f.shown = shown;
+        f.wrap.hidden = !shown;
+        f.input.required = shown && !!f.required;
+      }
+    }
 
     // Sign again (from Running out soon or a record): fill the form from an earlier signing, read
     // by its id, so no customer details travel in the address.
@@ -959,7 +1066,7 @@
       ev.preventDefault();
       err.textContent = '';
       const fields = {};
-      for (const f of staffFields) if (f.input.value !== '') fields[f.id] = f.kind === 'number' ? Number(f.input.value) : f.input.value;
+      for (const f of staffFields) if (f.shown && f.input.value !== '') fields[f.id] = f.kind === 'number' ? Number(f.input.value) : f.input.value;
       const way = form.how.value;
       const channel = way === 'tablet' ? 'kiosk' : way === 'qr' ? 'qr' : 'link';
       const body = {

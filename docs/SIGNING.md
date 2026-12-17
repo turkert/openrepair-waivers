@@ -48,6 +48,7 @@ The record is one JSON object. Its hash is the SHA-256 of its canonical JSON (se
 - the customer's name, phone and email as entered by staff, the device details, the ticket number and the channel
 - the consent wording shown, its hash and when it was accepted
 - when the signing was created, opened and signed, an offline flag, and the hash of the last audit event before sealing
+- only for a template with conditions (see docs/TEMPLATES.md): `hidden_blocks`, the block numbers left out for this signing. The document then holds only the blocks the customer was shown, and a mark on a point that a later answer hid is left out
 
 The database refuses any change to a sealed record or its removal. Voiding a signing marks the signing as void and keeps the record exactly as it was.
 

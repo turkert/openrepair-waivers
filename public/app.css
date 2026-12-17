@@ -123,3 +123,11 @@ fieldset .check { display: flex; gap: .5rem; align-items: center; margin: .3rem 
 .on-file-main.warn { border-left-color: var(--warn); }
 .validity { margin-top: 16px; }
 .badge.warn { color: var(--warn); }
+
+/* Conditional blocks in the template editor (phase 4) */
+.show-if { border: 1px dashed var(--line); border-radius: 6px; padding: 8px 12px; margin: 8px 0 0; min-width: 0; }
+.show-if legend { font-weight: 600; padding: 0 4px; }
+.show-if-row { flex-wrap: wrap; gap: 8px; }
+.show-if-row select { flex: 1 1 10rem; width: auto; min-width: 0; }
+.show-if-values .choice { display: inline-block; margin-right: 12px; }
+.show-if-note { margin: 8px 0 0; }

@@ -26,6 +26,7 @@ const PDF = require('./pdf');
 const CN = require('./connectors');
 const COND = require('./condition');
 const VAL = require('./validity');
+const CONDITIONS = require('./conditions');
 
 const RECORD_FORMAT = 'openrepair-waivers-record';
 const RECORD_FORMAT_VERSION = 1;
@@ -111,7 +112,11 @@ function fieldValue(f, raw, who) {
   return v;
 }
 
-function readValues(blocks, input, filledBy, who) {
+// Values for the fields filled by filledBy, read in block order with the template's conditions
+// applied (phase 4): a field hidden by its show_if is never required, and a value sent for it is
+// dropped, so it is stored as null. known: values already set by others (staff values, when the
+// customer signs).
+function readValues(blocks, input, filledBy, who, known = {}) {
   const fields = blocks.filter((b) => b.type === 'field' && b.filled_by === filledBy);
   const given = input === undefined || input === null ? {} : input;
   if (typeof given !== 'object' || Array.isArray(given)) throw new AppError('fields must be an object of field id and value');
@@ -119,8 +124,33 @@ function readValues(blocks, input, filledBy, who) {
     if (!fields.some((f) => f.id === k)) throw new AppError(`"${k}" is not a field ${filledBy === 'staff' ? 'staff fill in' : 'you fill in'} on this template`);
   }
   const out = {};
-  for (const f of fields) out[f.id] = fieldValue(f, given[f.id], who);
+  CONDITIONS.visibility(blocks, (f) => {
+    if (f.filled_by === filledBy) { out[f.id] = fieldValue(f, given[f.id], who); return out[f.id]; }
+    if (f.filled_by === 'shop') return f.value;
+    return known[f.id] ?? null;
+  });
+  for (const f of fields) if (!(f.id in out)) out[f.id] = null;
   return out;
+}
+
+// A point the customer can mark: a clause with a tick box or initials that staff answers have not
+// hidden. One that depends on a customer answer can be marked; the record keeps it only if shown.
+function markable(s, blocks, id) {
+  const i = blocks.findIndex((b) => b.type === 'clause' && b.id === id);
+  const clause = blocks[i];
+  if (!clause || clause.ack === 'none') throw new AppError('Unknown point');
+  if (clause.show_if) {
+    const staff = JSON.parse(s.staff_values || '{}');
+    const flags = CONDITIONS.staffVisibility(blocks, (f) => (f.filled_by === 'shop' ? f.value : (staff[f.id] ?? null)));
+    if (flags[i] === false) throw new AppError('Unknown point');
+  }
+  return clause;
+}
+
+// Which blocks a signing shows, once every value is known (phase 4). One true or false per block.
+function shownFlags(s, blocks, customer) {
+  const staff = JSON.parse(s.staff_values || '{}');
+  return CONDITIONS.visibility(blocks, (f) => (f.filled_by === 'shop' ? f.value : f.filled_by === 'staff' ? (staff[f.id] ?? null) : (customer[f.id] ?? null)));
 }
 
 const valueText = (v) => (v === null || v === undefined || v === '' ? W.SIGN.empty_value : String(v));
@@ -153,10 +183,25 @@ function filler(s, blocks, customer) {
 }
 
 // The document as the customer sees it. Staff only notes are never part of a version body.
+//
+// Conditions (phase 4): when the customer's answers are known (customer given), hidden blocks are
+// left out. Before that, blocks hidden by staff answers are left out, and blocks that depend on a
+// customer answer keep their show_if, so the sign page shows or hides them as the customer answers.
+// A template without conditions gives exactly the same blocks as before.
 function shownBlocks(s, blocks, customer) {
   const fill = filler(s, blocks, customer);
   const staff = JSON.parse(s.staff_values || '{}');
-  return blocks.map((b) => {
+  const flags = !CONDITIONS.hasConditions(blocks) ? blocks.map(() => true)
+    : customer ? shownFlags(s, blocks, customer)
+      : CONDITIONS.staffVisibility(blocks, (f) => (f.filled_by === 'shop' ? f.value : (staff[f.id] ?? null)));
+  const out = blocks.map((b, i) => {
+    if (flags[i] === false) return null;
+    const shown = shown1(b);
+    return flags[i] === 'customer' && shown ? { ...shown, show_if: b.show_if } : shown;
+  });
+  return out.filter((b) => b !== null);
+
+  function shown1(b) {
     switch (b.type) {
       case 'heading': case 'paragraph': return { type: b.type, text: fill(b.text) };
       case 'clause': return { type: 'clause', id: b.id, text: fill(b.text), ack: b.ack, required: b.required };
@@ -171,7 +216,7 @@ function shownBlocks(s, blocks, customer) {
       }
       default: return null;
     }
-  });
+  }
 }
 
 // ---------- staff side
@@ -685,8 +730,7 @@ function customerEvent(token, body, client) {
       }
       case 'clause.marked': {
         if (!s.consent_at) throw new AppError('Please agree to sign on screen first.', 409);
-        const clause = blocksOf(s).find((b) => b.type === 'clause' && b.id === body.clause);
-        if (!clause || clause.ack === 'none') throw new AppError('Unknown point');
+        const clause = markable(s, blocksOf(s), body.clause);
         let mark = 'ticked';
         if (clause.ack === 'initials') {
           mark = cleanText(body.initials, W.SIGN.initials_label, LIMITS.initials, { required: true });
@@ -751,11 +795,15 @@ function newCode() {
 // The object that is hashed and stored as the sealed record.
 function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, lastEventHash, recordId, code, signedAt, offline = null, condition = null }) {
   const staff = JSON.parse(s.staff_values || '{}');
+  const conditional = CONDITIONS.hasConditions(blocks);
+  const flags = conditional ? shownFlags(s, blocks, customer) : blocks.map(() => true);
+  const hiddenIds = new Set(blocks.filter((b, i) => !flags[i] && b.id).map((b) => b.id));
   const fields = {};
   for (const f of blocks.filter((b) => b.type === 'field')) {
-    fields[f.id] = f.filled_by === 'shop' ? f.value : f.filled_by === 'staff' ? (staff[f.id] ?? null) : (customer[f.id] ?? null);
+    fields[f.id] = hiddenIds.has(f.id) ? null : f.filled_by === 'shop' ? f.value : f.filled_by === 'staff' ? (staff[f.id] ?? null) : (customer[f.id] ?? null);
   }
-  const marks = all('SELECT clause_id, mark, at FROM signing_marks WHERE signing_id = ?', s.id);
+  // A point the customer marked and that a later answer hid stays out of the record.
+  const marks = all('SELECT clause_id, mark, at FROM signing_marks WHERE signing_id = ?', s.id).filter((m) => !hiddenIds.has(m.clause_id));
   const order = blocks.filter((b) => b.type === 'clause').map((b) => b.id);
   const clauses = marks.sort((a, b) => order.indexOf(a.clause_id) - order.indexOf(b.clause_id))
     .map((m) => ({ id: m.clause_id, ack: blocks.find((b) => b.id === m.clause_id).ack, mark: m.mark, at: m.at }));
@@ -776,6 +824,8 @@ function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, l
     ...(offline ? { offline_details: offline } : {}),
     // Only when staff recorded the device condition, so other records keep their exact shape.
     ...(condition ? { condition } : {}),
+    // Only for a template with conditions: the block numbers (from 1) left out for this signing.
+    ...(conditional ? { hidden_blocks: flags.map((f, i) => (f ? null : i + 1)).filter((n) => n !== null) } : {}),
   };
 }
 
@@ -784,10 +834,12 @@ function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, l
 function prepareSubmit(s, body, marked) {
   if (!s.consent_at) throw new AppError('Please agree to sign on screen first.', 409);
   const blocks = blocksOf(s);
-  blocks.filter((b) => b.type === 'clause').forEach((b, i) => {
+  const customer = readValues(blocks, body.fields, 'customer', 'customer', JSON.parse(s.staff_values || '{}'));
+  // Only the points shown to this customer count, numbered as the sign page numbers them.
+  const flags = shownFlags(s, blocks, customer);
+  blocks.filter((b, i) => b.type === 'clause' && flags[i]).forEach((b, i) => {
     if (b.required && !marked.has(b.id)) throw new AppError(`Point ${i + 1}: ${W.SIGN.clause_not_marked}`);
   });
-  const customer = readValues(blocks, body.fields, 'customer', 'customer');
   const sigBlock = blocks.find((b) => b.type === 'signature');
   const typedName = cleanText(body.typed_name, 'Your full name', LIMITS.name, { required: sigBlock.typed_name_required });
   const signature = checkSignature(body.signature);
@@ -907,8 +959,7 @@ function syncOffline(token, body, client, origin) {
     const have = new Set(all('SELECT clause_id FROM signing_marks WHERE signing_id = ?', s.id).map((m) => m.clause_id));
     const newMarks = [];
     for (const m of marks) {
-      const clause = blocks.find((b) => b.type === 'clause' && b.id === m.clause);
-      if (!clause || clause.ack === 'none') throw new AppError('Unknown point');
+      const clause = markable(s, blocks, m.clause);
       if (have.has(clause.id)) continue;
       let mark = 'ticked';
       if (clause.ack === 'initials') {

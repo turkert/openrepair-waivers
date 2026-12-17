@@ -35,6 +35,41 @@ Text is plain text. Links, HTML and markdown are refused. These placeholders can
 
 An unknown placeholder stops the save, so a typo never reaches a customer.
 
+## Show a block only for some answers
+
+A heading, paragraph, numbered point or field can be shown only when an earlier staff or customer field has a given answer. For example: the liquid damage points show only when staff pick Yes for "Liquid found", or a "Best time to call" field shows only when the customer answers No to "Do you have a backup?".
+
+In the editor, open Show only when on a block, tick Show this block only for some answers, pick the field and the condition:
+
+| Condition | Shown when | Works with |
+| --- | --- | --- |
+| is one of | the answer is one of the ticked choices or listed numbers | choice and whole number fields |
+| is not one of | there is an answer and it is none of them | choice and whole number fields |
+| has an answer | anything is filled in | every field kind |
+| has no answer | nothing is filled in | every field kind |
+
+Rules, checked when you publish:
+
+- The field must be placed above the block, and must be filled in by staff or by the customer. A shop field never changes, so a condition on it is refused.
+- A staff field can only depend on another staff field, because staff fill it in before the customer signs.
+- The Signature block is always shown.
+- A hidden block counts as not there: a hidden point or field is never required, a hidden field has no value, and a block that depends on a hidden field is hidden too.
+
+What happens at signing:
+
+- Blocks decided by staff answers are settled when the signing is made. The customer never sees the hidden ones, and New signing hides staff fields that do not apply.
+- Blocks that depend on the customer's own answers appear or hide on the sign page as the customer answers. Points are numbered in the order the customer sees them.
+- The sealed record holds only the blocks the customer was shown, every field value (a hidden one as empty), only the marks of points that were shown, and `hidden_blocks`: the block numbers, counted from 1, that were left out. Records of templates without conditions keep their exact shape.
+
+In the template JSON a condition is a `show_if` property:
+
+```json
+{ "type": "clause", "id": "liquid_risk", "text": "...", "ack": "checkbox", "required": true,
+  "show_if": { "field": "liquid_found", "op": "is", "values": ["Yes"] } }
+```
+
+`op` is `is`, `is_not`, `filled` or `empty`. `values` is only for `is` and `is_not`. A template without any `show_if` hashes exactly as before.
+
 ## Versions
 
 Saving a change publishes a new version. A published version is never changed, and older signings keep pointing at the version the customer saw. Each version has a SHA-256 hash of its canonical JSON, so a signed record names exactly which wording was shown.
@@ -65,6 +100,8 @@ The save errors are worded for the editor:
 | --- | --- |
 | No signature block | Add a Signature block before you publish. |
 | Unknown placeholder | {{name}} is not a known field. Check the spelling or pick a field from the list. |
+| A condition on a field placed below the block | Block N: show_if depends on "id", which is not a field placed before this block |
+| A condition on a shop field | Block N: show_if depends on a shop field. Shop fields never change, so pick a staff or customer field |
 | A parts4cells.com link in the text | This document contains a parts4cells.com link. Supplier links are kept out of documents customers sign. Remove the link and publish again. |
 
 ## API
