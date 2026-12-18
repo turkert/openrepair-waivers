@@ -1482,9 +1482,44 @@
         h('a', { class: 'button', href: '/api/export/signings.csv', download: true, text: 'Signings as CSV' }),
         h('a', { class: 'button secondary', href: '/api/export/full.json', download: true, text: 'Everything as JSON' })),
       h('p', { class: 'muted small', text: 'The JSON export holds every table except secrets (passwords, keys and link tokens). Check one without the app: npm run check-export -- the-file.json' }),
+      await bulkExport(),
       h('h2', { text: 'Health' }),
       chain ? h('p', { text: chain.ok ? `Audit trail intact: ${chain.length} events, each chained to the one before.` : `Audit trail problem at event ${chain.first_bad}: ${chain.problem}.` }) : null,
       held.length ? h('div', null, h('h2', { text: 'Kiosk syncs kept for review' }), h('ul', { class: 'plain' }, held.map((x) => h('li', { text: `${when(x.received_at)}, signing ${x.signing_id || '?'}: ${x.reason}` })))) : null);
+  }
+
+  // Bulk exports (phase 4): signed copies of a date range as one ZIP archive, and one document as
+  // a CSV with a column per field. Both are plain downloads, so the browser saves the file.
+  async function bulkExport() {
+    const docs = [];
+    try { for (const x of (await loadTemplates()).templates || []) docs.push(x); } catch { /* the lists stay empty */ }
+    const from = h('input', { type: 'date', name: 'from' });
+    const to = h('input', { type: 'date', name: 'to' });
+    const zipDoc = h('select', { name: 'template' }, h('option', { value: '', text: 'All documents' }), docs.map((x) => h('option', { value: x.slug, text: x.name })));
+    const withAudit = tickBox('Add the audit report of each record', false);
+    const zipLink = h('a', { class: 'button', download: true, text: 'Download signed copies' });
+    const csvDoc = h('select', { name: 'csv_template' }, docs.map((x) => h('option', { value: x.slug, text: x.name })));
+    const csvLink = h('a', { class: 'button secondary', download: true, text: 'Download this document as CSV' });
+    const update = () => {
+      const q = new URLSearchParams();
+      if (from.value) q.set('from', from.value);
+      if (to.value) q.set('to', to.value);
+      if (zipDoc.value) q.set('template', zipDoc.value);
+      if (withAudit.box.checked) q.set('audit', '1');
+      zipLink.href = `/api/export/copies.zip${q.toString() ? '?' + q : ''}`;
+      csvLink.href = csvDoc.value ? `/api/export/template.csv?template=${encodeURIComponent(csvDoc.value)}` : '#';
+    };
+    for (const el of [from, to, zipDoc, withAudit.box, csvDoc]) el.addEventListener('change', update);
+    update();
+    return h('div', null,
+      h('h2', { text: 'Signed copies in one archive' }),
+      h('p', { text: 'A ZIP file with the signed copy PDF of every record signed between the two dates, an index with the hash of each file, and if you like the audit reports. Up to 200 records per archive: for more, pick a shorter range or one document.' }),
+      h('div', { class: 'row' }, field('Signed from', from), field('Signed to', to), field('Document', zipDoc)),
+      withAudit.node,
+      h('p', { class: 'buttons' }, zipLink),
+      h('h2', { text: 'One document as CSV' }),
+      h('p', { text: 'One row per signing of the document, with a column for every field and every point the customer marks, over all its versions. Signed rows hold exactly what was signed.' }),
+      docs.length ? h('div', null, field('Document', csvDoc), h('p', { class: 'buttons' }, csvLink)) : h('p', { class: 'muted', text: 'No documents yet.' }));
   }
 
   // ---------- kiosk tablets

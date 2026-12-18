@@ -76,7 +76,7 @@ It also runs on Node.js 22.5 or newer on the shop's own computer, with the data 
 - Limits, stated plainly: the shop controls its own database, so the chain shows a record was not changed by accident or by a casual edit. It is not a qualified or certified electronic signature.
 
 ### Export and data ownership
-- Single PDF download, CSV export of the archive, full JSON export of everything except secrets, and a checker (`npm run check-export`) that re-hashes every record and walks the chain from the export alone.
+- Single PDF download, signed copies of a date range as one ZIP archive with an index of file and record hashes (and the audit reports if asked), CSV export of the archive, one document as CSV with a column per field and per point, full JSON export of everything except secrets, and a checker (`npm run check-export`) that re-hashes every record and walks the chain from the export alone.
 - No telemetry. The app only contacts services the shop sets up.
 - The shop sets how long IP addresses and browser details are kept before they are blanked. Blanking does not break the chain.
 
@@ -101,7 +101,7 @@ Staff screens link to the Parts4Cells catalog (a wholesale phone parts supplier)
 
 ## We're working on it
 
-SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, the signed copy link by text message, re sign prompts on the kiosk and from an OpenRepairPOS ticket, multiple signers, more languages with a bundled font for PDFs, bulk PDF export, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
+SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, the signed copy link by text message, re sign prompts on the kiosk and from an OpenRepairPOS ticket, multiple signers, more languages with a bundled font for PDFs, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
 
 ## Things not to claim
 

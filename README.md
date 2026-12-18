@@ -20,11 +20,11 @@ No monthly fee, no per waiver fee, no limit on documents, devices or staff. You 
 | Archive | Search by name, phone, email, device, serial, ticket number and date. Filter by document and status. Staff notes. Void with a reason |
 | Proof | Every step is written to an append only, hash chained audit trail. Each signed record is sealed with the exact template version shown. A public verify page lets anyone check a record or a PDF copy without seeing personal data |
 | PDF | Signed copy with the signature, the audit summary and a verify code, plus an audit report |
-| Export | CSV export and a full JSON export of everything, with a checker that re-hashes every record. Your data is yours |
+| Export | CSV export, one document as CSV with a column per field, signed copies of any date range as one ZIP archive with an index of hashes, and a full JSON export of everything, with a checker that re-hashes every record. Your data is yours |
 | Staff | Unlimited users with tech, manager and admin roles, login throttling, two-step sign in with any authenticator app (an admin can require it for everyone), single sign-on with your own identity provider (Google Workspace, Microsoft Entra ID, Okta and any OpenID Connect provider), API keys |
 | Connectors | Email with your own Resend key, text messages with your own Twilio account or SMS gateway, webhooks signed with HMAC and retried for about 45 hours, a REST API, an MCP server so you can run it from ChatGPT or Claude, and a note on the OpenRepairPOS ticket |
 
-We're working on it: SMTP email when self hosting, multiple signers, more languages, bulk PDF export, a website embed. See [docs/PRODUCT.md](docs/PRODUCT.md) for the full list.
+We're working on it: SMTP email when self hosting, multiple signers, more languages, a website embed. See [docs/PRODUCT.md](docs/PRODUCT.md) for the full list.
 
 ## Install
 
@@ -98,7 +98,8 @@ src/templates.js     templates and versions; src/starter-templates.js holds the 
 src/audit.js         hash chained audit trail
 src/pdf.js           PDF writer, no library
 src/connectors.js    webhooks, email copies, OpenRepairPOS notes, with retries
-src/exports.js       CSV and full JSON export, and the export checker
+src/exports.js       CSV, per document CSV, ZIP of signed copies and full JSON export, and the export checker
+src/zip.js           Small ZIP writer for the archive export
 src/supplier.js      Parts4Cells module (core code)
 public/              staff app, kiosk, sign page and verify page: plain HTML, CSS and JavaScript
 test/                tests (node --test)

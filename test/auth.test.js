@@ -236,6 +236,8 @@ const MATRIX = [
   ['POST', '/deliveries/:id/retry', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['GET', '/export/signings.csv', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['GET', '/export/full.json', { none: 401, tech: 403, manager: 403, admin: 'ok' }],
+  ['GET', '/export/template.csv', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
+  ['GET', '/export/copies.zip', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['GET', '/kiosks', { none: 401, tech: 'ok', manager: 'ok', admin: 'ok' }],
   ['POST', '/kiosks', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],
   ['DELETE', '/kiosks/:id', { none: 401, tech: 403, manager: 'ok', admin: 'ok' }],

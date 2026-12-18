@@ -629,6 +629,14 @@ function auditPdf(id, who) {
   return pdfFile(out.bytes, `audit-report-${r.verify_code}.pdf`);
 }
 
+// The audit report of one record with a chain result worked out once by the caller, for the bulk
+// archive (phase 4), which would otherwise walk the whole chain once per record.
+function auditReportFor(r, s, chain, at = iso()) {
+  const events = eventsOf(s.id);
+  const names = Object.fromEntries([...new Set(events.map((e) => e.actor))].map((a) => [a, actorName(a)]));
+  return PDF.auditReport(r, events, { made: { at, chain }, shopName: shopName(), names });
+}
+
 // GET /api/sign/:token/pdf. The customer's own copy, from the same link, until the link's expiry
 // time. Not on a shop tablet: the next customer must not be able to open it there.
 function customerPdf(token, client) {
@@ -1070,7 +1078,7 @@ module.exports = {
   LIMITS, CHANNELS, SENT_VIA, DEFAULT_LINK_HOURS, NOTE_MAX, tokenHash, createSigning, sendSigning, sendToKiosk, renewForKiosk,
   listSignings, listQuery, getSigning,
   dashboard, addNote,
-  voidSigning, getRecord, copyFor, recordPdf, auditPdf, customerPdf, eventsOf, expireDue, openForCustomer, customerEvent, complete, countRequest, live,
+  voidSigning, getRecord, copyFor, auditReportFor, recordPdf, auditPdf, customerPdf, eventsOf, expireDue, openForCustomer, customerEvent, complete, countRequest, live,
   syncOffline, heldSyncs, emailLink, smsLink, shopNameOf, signingOut, findSigning,
   setCondition, addConditionPhoto, removeConditionPhoto, staffPhoto, customerPhoto,
 };

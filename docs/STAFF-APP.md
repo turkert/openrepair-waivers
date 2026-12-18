@@ -81,6 +81,7 @@ A signed document shows whether it still counts under its template's rule, and l
 - The customer, document and version, and the status: waiting since, signed on, expired on, or voided on, by whom and why.
 - The customer and device details.
 - For a signed document, the proof: the verify code, the record hash and how it was signed (drawn, or typed name with the confirm step). Download signed copy and Download audit report give the two PDF files (see `docs/PDF.md`); each download is added to the audit trail. Open the public verify page shows what anyone with the code sees (see `docs/VERIFY.md`). With email set up, the customer also gets the signed copy by email after signing (Settings, Email).
+- Settings, Export and health also gives the signed copies of a date range as one ZIP archive (with an index of hashes, and the audit reports if ticked), and one document as CSV with a column per field. Managers reach the same files through the API (see `docs/EXPORT.md`).
 - Staff notes.
 - What happened, in order: every audit event for this signing with its time and who did it.
 

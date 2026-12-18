@@ -213,6 +213,9 @@ add('POST', '/deliveries/:id/retry', 'manager', (c) => CN.retry(c.id));
 // ---- exports (MVP item 17). Your data is yours.
 add('GET', '/export/signings.csv', 'manager', (c) => EX.signingsCsv(c.who));
 add('GET', '/export/full.json', 'admin', (c) => EX.fullJson(c.who));
+// Phase 4: one document with a column per field, and signed copies in one archive.
+add('GET', '/export/template.csv', 'manager', (c) => EX.templateCsv(c.query.template, c.who));
+add('GET', '/export/copies.zip', 'manager', (c) => EX.copiesZip(c.query, c.who));
 
 // ---- the customer sign page (public, by link token, rate limited per token and per address)
 add('GET', '/sign/:token', 'public', (c) => { SG.countRequest(c.params.token, c.ip); return SG.openForCustomer(c.params.token, c.query.visit, c.client); });
@@ -236,6 +239,9 @@ function fileOrJson(out, headers) {
   }
   if (out && out.image instanceof Uint8Array && out.type === 'image/jpeg') {
     return new Response(out.image, { status: 200, headers: { ...headers, 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, no-store', 'Content-Length': String(out.image.length) } });
+  }
+  if (out && out.zip instanceof Uint8Array) {
+    return new Response(out.zip, { status: 200, headers: { ...headers, 'Content-Type': 'application/zip', 'Cache-Control': 'private, no-store', 'Content-Disposition': `attachment; filename="${out.filename.replace(/[^A-Za-z0-9._-]/g, '')}"`, 'Content-Length': String(out.zip.length) } });
   }
   if (out && out.pdf instanceof Uint8Array) {
     return new Response(out.pdf, { status: 200, headers: { ...headers, 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${out.filename.replace(/[^A-Za-z0-9._-]/g, '')}"`, 'Content-Length': String(out.pdf.length) } });

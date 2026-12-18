@@ -93,6 +93,8 @@ The table below is checked by `test/api-docs.test.js`: a route in the code that 
 | `POST /api/deliveries/:id/retry` | manager | Start a fresh run of tries for a failed delivery |
 | `GET /api/export/signings.csv` | manager | The signings archive as CSV |
 | `GET /api/export/full.json` | admin | Everything except secrets, as JSON (see `docs/EXPORT.md`) |
+| `GET /api/export/template.csv` | manager | One document as CSV with a column per field and per point: `template` (slug or id) |
+| `GET /api/export/copies.zip` | manager | Signed copy PDFs as one ZIP with an index: `from`, `to` (signed date, YYYY-MM-DD), `template`, `audit=1` adds the audit reports; at most 200 records |
 | `GET /api/sign/:token` | public | The customer sign page data |
 | `POST /api/sign/:token/events` | public | Consent and clause marks |
 | `POST /api/sign/:token/complete` | public | Sign and seal |
