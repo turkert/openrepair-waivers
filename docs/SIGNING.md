@@ -14,6 +14,20 @@ The templates and the consent wording are a starting point, not legal advice. We
 
 A signing can be started as a draft and sent later. A draft has no link and no expiry until it is sent.
 
+## Other people signing the same document
+
+Some documents need more than one signature: a parent or guardian signing with a young customer, the owner of a device that someone else brings in, or the account holder of a phone on a business plan. When staff start a signing they can add up to three other people, each with a role (Parent or guardian, Device owner, Account holder or Other signer) and a name. Everyone signs on the same screen, so all of them need to be there: on the shop tablet, or on the phone that opens the link.
+
+- The customer is signer 1. The other people are signers 2 to 4, in the order staff entered them.
+- After the customer's signature, the sign page shows Other people signing with one section per person: their role and name, a box to tick ("I have read this document and I am signing it too."), a box to type their full name, and a signature pad. A typed signature with the confirm step works for them too, unless the shop turned it off.
+- Sign and finish checks every signature. Nothing is written until all of them are there: a missing tick, name or signature is refused with a message that names the signer.
+- The list of other signers is set when the signing starts and locked once the customer agrees to sign on screen (the app has no route to change it, and the database refuses a change). To change it, void the signing and start a new one.
+- The sign page sends back a fingerprint of the list, so a submit made against a list that was changed is refused.
+- One sealed record holds every signature (see below). The PDF copy prints each one under the customer's signature, and the verify page shows how many people signed, without names.
+- The archive search finds a signing by the name of any of its signers.
+
+Signing by separate links, one per person at different times, is not built yet. We're working on it.
+
 ## Signing on a screen without drawing
 
 The sign page always offers two ways to sign: drawing on the pad with a finger, pen or mouse, or typing the signature and ticking a box that says the typed name is the customer's signature. The typed way works with a keyboard only. The record and the audit trail say which way was used. A shop can turn the typed way off (Settings, Shop: Allow a typed signature, on by default). Customers who cannot draw would then have no way to sign on screen.
@@ -48,6 +62,7 @@ The record is one JSON object. Its hash is the SHA-256 of its canonical JSON (se
 - the customer's name, phone and email as entered by staff, the device details, the ticket number and the channel
 - the consent wording shown, its hash and when it was accepted
 - when the signing was created, opened and signed, an offline flag, and the hash of the last audit event before sealing
+- only when other people signed too: `other_signers` with the version and hash of their wording, then for each person their number (from 2), role, role label, the name staff entered, the typed name, the signature (as above), the exact tick wording and the time of signing
 - only for a template with conditions (see docs/TEMPLATES.md): `hidden_blocks`, the block numbers left out for this signing. The document then holds only the blocks the customer was shown, and a mark on a point that a later answer hid is left out
 
 The database refuses any change to a sealed record or its removal. Voiding a signing marks the signing as void and keeps the record exactly as it was.
@@ -58,14 +73,14 @@ Each step writes one event, in this order for a normal signing:
 
 | Step | Event | Data |
 | --- | --- | --- |
-| Staff start the signing | signing.created | template, version, version hash, channel |
+| Staff start the signing | signing.created | template, version, version hash, channel, and when other people sign too, their roles (never their names) |
 | The link is made | signing.sent | how (link_copied, qr_shown, kiosk), expiry time, and for a kiosk its id (again: true when a waiting signing is sent to a kiosk again) |
 | The customer opens the link (once per visit) | document.opened | none |
 | The consent screen is shown | consent.shown | consent wording hash and version |
 | The customer agrees | consent.accepted | consent wording hash and version |
 | The document is shown | document.shown | template version hash |
 | Each point is ticked or initialled | clause.marked | clause id and kind |
-| The customer presses Sign and finish | signature.captured | drawn or typed, button label |
+| The customer presses Sign and finish | signature.captured | drawn or typed, button label, and for other signers their role and drawn or typed |
 | The record is stored | record.sealed | record id, record hash, version hash, verify code |
 
 Other events: consent.declined, signing.voided (with the reason), signing.expired. Event data never holds the customer's name, phone, email, initials or signature. Those live only in the record. A refused step writes no event.

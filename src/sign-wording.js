@@ -75,10 +75,31 @@ const CONDITION = Object.freeze({
   changed: 'The description of your device was changed while you were signing. Please reload the page and check it again.',
 });
 
+// Other people signing the same document (phase 4, 2026-12-19): for example a parent or guardian,
+// or the owner of a device someone else brings in. Staff add them when they start the signing; each
+// one types their name, signs and ticks one box on the same screen, after the customer. Plain facts
+// only: no promise, no legal claim and no parts supplier.
+const COSIGN = Object.freeze({
+  version: 1,
+  title: 'Other people signing',
+  intro: 'The shop asked the people below to sign this document too. Each person reads the document above, ticks their box, types their name and signs.',
+  roles: Object.freeze({
+    guardian: 'Parent or guardian', owner: 'Device owner', account_holder: 'Account holder', other: 'Other signer',
+  }),
+  heading: 'Signer {{n}}: {{role}}, {{name}}',
+  confirm: 'I have read this document and I am signing it too.',
+  name_label: 'Type your full name',
+  confirm_missing: 'Signer {{n}}: please tick the box to say you have read this document.',
+  name_missing: 'Signer {{n}}: please type your full name.',
+  empty_pad: 'Signer {{n}}: please draw your signature in the box.',
+  changed: 'The list of people signing was changed while you were signing. Please reload the page.',
+});
+
 // The parts of the wording that go into a record, each with its own hash.
 const consentHash = () => hashOf({ version: CONSENT.version, title: CONSENT.title, body: CONSENT.body, checkbox: CONSENT.checkbox });
 const typedConfirmHash = () => hashOf({ typed_confirm: SIGN.typed_confirm });
 
 const conditionHash = () => hashOf(CONDITION);
+const cosignHash = () => hashOf(COSIGN);
 
-module.exports = { CONSENT, SIGN, CONDITION, consentHash, typedConfirmHash, conditionHash };
+module.exports = { CONSENT, SIGN, CONDITION, COSIGN, consentHash, typedConfirmHash, conditionHash, cosignHash };

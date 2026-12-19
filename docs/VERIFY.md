@@ -10,6 +10,7 @@ The page is drawn by the app on the shop's own Cloudflare account or server. It 
 - The record hash (SHA-256 of the sealed record) and whether the record kept by the shop still matches it.
 - The document name, the template version and the template version hash.
 - How it was signed (drawn signature, or typed name with a confirm step) and on what (link, QR code or shop tablet).
+- When more than one person signed, how many (a count only: `signers` in the API answer, 1 for a single signer).
 - The audit events of that document: number, time and what happened.
 - Whether the shop's audit trail is intact, and whether this record is linked into it (the record holds the hash of the event before it was sealed).
 

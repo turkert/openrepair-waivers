@@ -11,6 +11,7 @@ The signed copy holds:
 - The document exactly as the customer saw it, with every placeholder filled in.
 - Each numbered point with how it was marked: ticked or initialled, and when.
 - The signature, drawn as lines from the points the customer drew, or the typed name set in italic. Under it: Signed by drawing or Signed by typing, the typed full name, the time of signing and the exact button label the customer pressed.
+- When other people signed too: under the customer's signature, one section per person with their role and name, their signature, their typed name, the time and the box they ticked. Their names and roles are also listed in the details of the signing.
 - The details of the signing: customer, phone, email, device, serial or IMEI, ticket number, how it was signed (link, QR code or shop tablet) and the template version.
 - The consent to sign on screen, as the customer saw it, and when they accepted it.
 - On the last page: the verify code, the record id, the record hash, the template version hash, the hash of the last audit event before the seal, and an audit summary of every event up to the seal.

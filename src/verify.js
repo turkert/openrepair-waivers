@@ -68,7 +68,7 @@ function normalise(input) {
 // Every answer has these keys, found or not, so a wrong code and an unknown one look the same.
 const EMPTY = Object.freeze({
   found: false, code: null, shop: null, status: null, voided_at: null, signed_at: null,
-  record_hash: null, record_intact: null, template: null, signature_method: null, channel: null,
+  record_hash: null, record_intact: null, template: null, signature_method: null, channel: null, signers: null,
   chain: null, events: [], message: null, notice: WORDING.notice,
 });
 const notFound = () => ({ ...EMPTY, shop: shopName(), message: WORDING.not_found });
@@ -102,6 +102,8 @@ function answerFor(r) {
     signed_at: rec.signed_at, record_hash: r.hash, record_intact: intact,
     template: { name: t ? t.name : null, slug: rec.template.slug, version: rec.template.version, version_hash: rec.template.version_hash },
     signature_method: rec.signature?.method || null, channel: rec.channel || null,
+    // How many people signed: a count only, never a name or a role.
+    signers: 1 + (rec.other_signers?.signers?.length || 0),
     chain,
     // Types and times only: no actor, address, device or event data.
     events: events.map((e) => ({ seq: e.seq, type: e.type, name: EVENT_NAMES[e.type] || e.type, at: e.at })),
@@ -247,6 +249,7 @@ function page({ answer = null, code = '', status = 200, limited = false } = {}) 
       ['Record hash (SHA-256)', `<code class="hash">${esc(answer.record_hash)}</code>`],
       ['Signed with', esc(METHOD[answer.signature_method] || 'Unknown')],
       ['Signed on', esc(CHANNEL[answer.channel] || 'Unknown')],
+      ...(answer.signers > 1 ? [['People who signed', esc(answer.signers)]] : []),
     ];
     parts.push(`<dl class="verify-facts">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`);
     parts.push(`<p class="${answer.chain.ok ? 'good-text' : 'bad-text'}">${esc(answer.chain.ok ? WORDING.chain_ok : WORDING.chain_bad)}</p>`);

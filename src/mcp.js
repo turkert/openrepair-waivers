@@ -48,10 +48,14 @@ const TOOLS = [
         device_make: str('Device make, for example Apple'), device_model: str('Device model'), device_serial: str('Serial number or IMEI'),
         ticket_number: str('Repair ticket number'), fields: { type: 'object', description: 'Staff field values by field id', additionalProperties: true },
         channel: str('How the customer signs: link (default) or qr', { enum: ['link', 'qr'] }),
+        other_signers: {
+          type: 'array', maxItems: 3, description: 'Up to 3 other people who sign on the same screen after the customer, for example a parent or guardian',
+          items: { type: 'object', additionalProperties: false, required: ['role', 'name'], properties: { role: str('guardian, owner, account_holder or other', { enum: ['guardian', 'owner', 'account_holder', 'other'] }), name: str('Full name') } },
+        },
       },
     },
     run: (a, ctx) => SG.createSigning({
-      template: a.template, channel: a.channel || 'link', ticket_number: a.ticket_number, fields: a.fields,
+      template: a.template, channel: a.channel || 'link', ticket_number: a.ticket_number, fields: a.fields, other_signers: a.other_signers,
       customer: { name: a.customer_name, phone: a.customer_phone, email: a.customer_email },
       device: { make: a.device_make, model: a.device_model, serial: a.device_serial },
     }, ctx.who, ctx.origin),

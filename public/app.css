@@ -131,3 +131,6 @@ fieldset .check { display: flex; gap: .5rem; align-items: center; margin: .3rem 
 .show-if-row select { flex: 1 1 10rem; width: auto; min-width: 0; }
 .show-if-values .choice { display: inline-block; margin-right: 12px; }
 .show-if-note { margin: 8px 0 0; }
+.signers-new summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.signer-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0; min-width: 0; }
+.signer-row .field { flex: 1 1 12rem; min-width: 0; }

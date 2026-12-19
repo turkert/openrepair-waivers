@@ -225,6 +225,15 @@ const MIGRATIONS = [
   CREATE INDEX signings_email_key ON signings (email_key, template_id, completed_at);
   CREATE INDEX signings_phone_key ON signings (phone_key, template_id, completed_at);
   `,
+  // 14: other people signing the same document (phase 4, see src/signers.js). cosigners is the
+  // canonical JSON list of { role, name } staff entered. It is locked once the customer agrees to
+  // sign on screen.
+  `
+  ALTER TABLE signings ADD COLUMN cosigners TEXT;
+  CREATE TRIGGER signings_cosigners_locked BEFORE UPDATE OF cosigners ON signings
+    WHEN OLD.consent_at IS NOT NULL AND (NEW.cosigners IS NOT OLD.cosigners)
+    BEGIN SELECT RAISE(ABORT, 'other signers are locked'); END;
+  `,
 ];
 
 function migrate() {

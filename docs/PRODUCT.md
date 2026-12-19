@@ -46,6 +46,7 @@ It also runs on Node.js 22.5 or newer on the shop's own computer, with the data 
 ### Signing
 - Start a signing from the staff app, the kiosk, the REST API or MCP: pick a template, enter customer and device details and the ticket number.
 - Device condition record at intake: whether the device turns on, visible damage by area with short notes, the functions that could not be checked, notes for the customer and up to 8 photos (JPEG, made smaller in the browser). Staff can change it until the customer agrees to sign on screen; then it is locked. The customer sees it above the document and must tick one box to say they checked it. The sealed record holds every value with its label, the hash of the wording and the SHA-256 of each photo; the PDF copy prints them. See docs/CONDITION.md.
+- Other people signing the same document: staff add up to three more signers (Parent or guardian, Device owner, Account holder or Other signer) with their names. Each one ticks a box, types their name and signs on the same screen after the customer, and one sealed record holds every signature. The PDF copy prints them all; the verify page shows how many people signed, without names. See docs/SIGNING.md.
 - Three ways to sign: tablet kiosk mode at the counter, a QR code the customer scans with their own phone, or a link (copied, or emailed when email is set up).
 - The customer sees the consent to sign electronically first, then the document, then ticks or initials each point, types their name and signs by drawing or by typing with a confirm step. The typed way works with a keyboard only. The record says which way was used.
 - The customer gets a PDF copy by download from their link, or by email when email is set up.
@@ -101,7 +102,7 @@ Staff screens link to the Parts4Cells catalog (a wholesale phone parts supplier)
 
 ## We're working on it
 
-SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, the signed copy link by text message, re sign prompts on the kiosk and from an OpenRepairPOS ticket, multiple signers, more languages with a bundled font for PDFs, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
+SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, the signed copy link by text message, re sign prompts on the kiosk and from an OpenRepairPOS ticket, other signers signing by their own separate link, a template that asks for a parent or guardian on its own, more languages with a bundled font for PDFs, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
 
 ## Things not to claim
 

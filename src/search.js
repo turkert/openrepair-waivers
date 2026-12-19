@@ -1,7 +1,7 @@
 // Search for the signings archive (MVP item 7).
 //
 // Each signing gets a few short search terms in signing_search: the words of the customer name,
-// the words of the email address, the phone digits, the serial or IMEI, the ticket number and the
+// the words of the email address, the words of the names of other signers, the phone digits, the serial or IMEI, the ticket number and the
 // device make and model. A search looks each word up as a prefix of a term, through the primary key
 // of signing_search, so a search reads only the matching rows and never the whole table.
 //
@@ -39,6 +39,8 @@ function termsOf(s) {
   const t = new Set();
   for (const w of words(s.customer_name)) t.add(w);
   for (const w of words(s.customer_email)) t.add(w);
+  // Other people signing (phase 4): their names find the signing too.
+  if (s.cosigners) for (const x of JSON.parse(s.cosigners)) for (const w of words(x.name)) t.add(w);
   const phone = String(s.customer_phone ?? '').replace(/\D/g, '');
   if (phone) { t.add(phone.slice(0, MAX_TERM)); for (const e of endings(phone)) t.add(e); }
   const serial = fold(s.device_serial).replace(/ /g, '');

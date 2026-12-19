@@ -117,6 +117,41 @@
   };
   const PHOTO = { side: 1600, bytes: 600 * 1024, max: 8 };
 
+  // ---- other people signing (phase 4). The role labels match COSIGN.roles in src/sign-wording.js,
+  // which is what the customer sees; test/signers.test.js checks they stay equal.
+  const SIGNER_ROLES = { guardian: 'Parent or guardian', owner: 'Device owner', account_holder: 'Account holder', other: 'Other signer' };
+  const SIGNER_MAX = 3;
+
+  // Rows of role and name. initial: [{ role, name }]. value() gives what the API takes.
+  function signersEditor(initial) {
+    const rows = [];
+    const list = h('div', { class: 'stack' });
+    const add = h('button', { type: 'button', class: 'secondary', text: 'Add a person', on: { click: () => { addRow(); rows[rows.length - 1].name.focus(); } } });
+    function renumber() {
+      rows.forEach((r, i) => { r.legend.textContent = `Signer ${i + 2}`; });
+      add.hidden = rows.length >= SIGNER_MAX;
+    }
+    function addRow(v = {}) {
+      if (rows.length >= SIGNER_MAX) return;
+      const role = h('select', { 'aria-label': 'Role' }, Object.entries(SIGNER_ROLES).map(([k, l]) => h('option', { value: k, text: l, selected: v.role === k })));
+      const name = h('input', { maxlength: 100, autocomplete: 'off', value: v.name || '' });
+      const legend = h('legend');
+      const row = { role, name, legend };
+      row.node = h('fieldset', { class: 'signer-row' }, legend, field('Role', role), field('Full name', name),
+        h('button', { type: 'button', class: 'secondary', text: 'Remove', on: { click: () => { rows.splice(rows.indexOf(row), 1); row.node.remove(); renumber(); } } }));
+      rows.push(row);
+      list.append(row.node);
+      renumber();
+    }
+    (initial || []).forEach(addRow);
+    renumber();
+    return {
+      node: h('div', { class: 'stack' }, h('p', { class: 'hint', text: 'For example a parent or guardian, or the owner of the device. They sign on the same screen after the customer, so they need to be there.' }), list, add),
+      value() { return rows.length ? rows.map((r) => ({ role: r.role.value, name: r.name.value })) : undefined; },
+      count() { return rows.length; },
+    };
+  }
+
   // The form staff fill in. initial: a stored condition or null. value() gives what the API takes.
   function conditionEditor(initial) {
     const c = initial || {};
@@ -1016,6 +1051,7 @@
     // Sign again (from Running out soon or a record): fill the form from an earlier signing, read
     // by its id, so no customer details travel in the address.
     const again = /^\d+$/.test(query.get('again') || '') ? query.get('again') : null;
+    let againSigners = [];
     if (again) {
       try {
         const old = (await api('GET', `/signings/${again}`)).signing;
@@ -1025,6 +1061,7 @@
         inputs.email.value = old.customer.email || '';
         inputs.make.value = old.device.make || '';
         inputs.model.value = old.device.model || '';
+        againSigners = (old.other_signers || []).map((x) => ({ role: x.role, name: x.name }));
       } catch { /* start empty */ }
     }
 
@@ -1061,6 +1098,8 @@
 
     const condEd = conditionEditor(null);
     const condBox = h('details', { class: 'condition-new' }, h('summary', { text: 'Device condition (optional). Photos can be added on the next screen.' }), condEd.node);
+    const signersEd = signersEditor(againSigners);
+    const signersBox = h('details', { class: 'signers-new', open: againSigners.length > 0 }, h('summary', { text: 'Other people signing (optional)' }), signersEd.node);
 
     const form = h('form', { class: 'stack', on: { submit: async (ev) => {
       ev.preventDefault();
@@ -1075,6 +1114,7 @@
         customer: { name: inputs.name.value, phone: inputs.phone.value || undefined, email: inputs.email.value || undefined },
         device: { make: inputs.make.value || undefined, model: inputs.model.value || undefined, serial: inputs.serial.value || undefined },
         condition: condBox.open ? condEd.value() : undefined,
+        other_signers: signersBox.open ? signersEd.value() : undefined,
       };
       try {
         const made = await api('POST', '/signings', body);
@@ -1084,7 +1124,7 @@
     } } },
     field('Document', doc), field('Customer name', inputs.name), field('Phone', inputs.phone), field('Email', inputs.email), onFile,
     field('Device make', inputs.make), field('Model', inputs.model), field('Serial or IMEI', inputs.serial),
-    field('Ticket number', inputs.ticket), condBox, staffBox, how, err, h('button', { type: 'submit', text: 'Start signing' }));
+    field('Ticket number', inputs.ticket), condBox, signersBox, staffBox, how, err, h('button', { type: 'submit', text: 'Start signing' }));
     screen('New signing', usable.length ? form : h('p', { text: 'There is no published template yet.' }));
     loadStaffFields();
     if (again) lookUp();
@@ -1669,6 +1709,7 @@
       h('dt', { text: 'Email' }), h('dd', { text: s.customer.email || '' }),
       h('dt', { text: 'Device' }), h('dd', { text: deviceText(s.device) }),
       h('dt', { text: 'Ticket' }), h('dd', { text: s.ticket_number || '' }),
+      ...(s.other_signers || []).flatMap((x) => [h('dt', { text: `Signer ${x.n}` }), h('dd', { text: `${x.name} (${x.role_label})` })]),
       h('dt', { text: 'Started' }), h('dd', { text: when(s.created_at) }));
 
     const proof = d.record ? h('div', { class: 'proof' },

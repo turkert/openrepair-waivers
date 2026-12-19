@@ -16,7 +16,7 @@ Revoke the key in Settings any time; the assistant stops at once.
 |---|---|---|
 | `list_templates` | The shop's document templates | No |
 | `get_template` | One template with its active version and the staff fields it needs | No |
-| `create_signing` | Start a signing and get its link and QR code | Yes |
+| `create_signing` | Start a signing and get its link and QR code. Takes up to 3 `other_signers` ({role, name}) who sign on the same screen after the customer | Yes |
 | `send_signing_link` | Email or text a fresh link to the customer, or get the link of a draft | Yes |
 | `find_signings` | Search by name, phone, email, device, serial or ticket number, status and dates | No |
 | `get_signing` | One signing with its proof, notes and audit events | No |

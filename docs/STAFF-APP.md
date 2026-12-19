@@ -49,6 +49,8 @@ Returning customers: once you pick the document and type an email or a phone, th
 
 Running out soon (from the dashboard tile or the template editor) lists signed documents that reach the end of their time limit in the next 7 to 90 days, with the customer's phone and email, soonest first. Sign again opens New signing with the document, customer and device filled in from the earlier signing (`#/new?again=<signing id>`; the details are read from the app, not carried in the address). See docs/VALIDITY.md.
 
+Open Other people signing on the same form to add up to three more signers, each with a role (Parent or guardian, Device owner, Account holder or Other signer) and a name. They sign on the same screen after the customer, so they need to be there. The list cannot be changed once the customer starts signing; void and start again if it was wrong. Sign again fills them in from the earlier signing. See docs/SIGNING.md.
+
 Open Device condition on the same form to write down how the device came in. Photos are added on the signing's own page, where the next screen links to. The description and photos can be changed until the customer agrees to sign on screen. See docs/CONDITION.md.
 
 ## Kiosk
@@ -79,7 +81,7 @@ Each signing gets a few short search terms in its own table (`signing_search`, s
 A signed document shows whether it still counts under its template's rule, and links to a newer signed copy of the same document for the same customer when there is one.
 
 - The customer, document and version, and the status: waiting since, signed on, expired on, or voided on, by whom and why.
-- The customer and device details.
+- The customer and device details, and the other signers with their roles.
 - For a signed document, the proof: the verify code, the record hash and how it was signed (drawn, or typed name with the confirm step). Download signed copy and Download audit report give the two PDF files (see `docs/PDF.md`); each download is added to the audit trail. Open the public verify page shows what anyone with the code sees (see `docs/VERIFY.md`). With email set up, the customer also gets the signed copy by email after signing (Settings, Email).
 - Settings, Export and health also gives the signed copies of a date range as one ZIP archive (with an index of hashes, and the audit reports if ticked), and one document as CSV with a column per field. Managers reach the same files through the API (see `docs/EXPORT.md`).
 - Staff notes.

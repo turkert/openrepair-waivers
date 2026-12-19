@@ -326,6 +326,18 @@ function signedCopy({ body, hash }, { events = [], voided = null } = {}) {
       L.pair('Signed at', showTime(r.signed_at));
       if (r.signature && r.signature.method === 'typed' && r.signature.confirm_label) L.text(`Confirmed: ${r.signature.confirm_label}`, { size: 9, colour: GREY });
       L.text(`Button pressed: ${shown(r.button_label)}`, { size: 9, colour: GREY });
+      // Other people who signed on the same screen (phase 4), each with their own signature.
+      if (r.other_signers && r.other_signers.signers) {
+        for (const o of r.other_signers.signers) {
+          L.gap(10);
+          L.text(`Signer ${o.n}: ${shown(o.role_label)}, ${shown(o.name)}`, { font: 'Helvetica-Bold' });
+          L.signature(o.signature);
+          L.pair('Name', shown(o.typed_name));
+          L.pair('Signed at', showTime(o.signed_at));
+          L.text(`Ticked: ${shown(o.confirm_label)}`, { size: 9, colour: GREY });
+          if (o.signature && o.signature.method === 'typed' && o.signature.confirm_label) L.text(`Confirmed: ${o.signature.confirm_label}`, { size: 9, colour: GREY });
+        }
+      }
     }
   }
 
@@ -352,6 +364,9 @@ function signedCopy({ body, hash }, { events = [], voided = null } = {}) {
   L.pair('Customer', shown(r.signer && r.signer.name));
   if (r.signer && r.signer.phone) L.pair('Phone', r.signer.phone);
   if (r.signer && r.signer.email) L.pair('Email', r.signer.email);
+  if (r.other_signers && r.other_signers.signers) {
+    for (const o of r.other_signers.signers) L.pair(`Signer ${o.n}`, `${shown(o.name)} (${shown(o.role_label)})`);
+  }
   const dev = [r.device && r.device.make, r.device && r.device.model].filter(Boolean).join(' ');
   L.pair('Device', shown(dev));
   if (r.device && r.device.serial) L.pair('Serial or IMEI', r.device.serial);

@@ -2,7 +2,7 @@
 // tablet, so they still open when the connection drops. It never stores anything from /api/: no
 // document, no customer detail and no link. Registered only by the kiosk screen (public/kiosk.js).
 'use strict';
-const CACHE = 'orw-kiosk-v3';
+const CACHE = 'orw-kiosk-v4';
 const FILES = ['/kiosk.html', '/sign.html', '/app.css', '/kiosk.css', '/sign.css', '/kiosk.js', '/sign.js'];
 
 self.addEventListener('install', (event) => {

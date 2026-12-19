@@ -59,7 +59,7 @@ The table below is checked by `test/api-docs.test.js`: a route in the code that 
 | `GET /api/events/verify` | manager | Walk the whole audit chain |
 | `POST /api/events/trim` | admin | Blank IP addresses and browser details on events before a date: `before` |
 | `GET /api/signings` | tech | Search signings: `q`, `status` (waiting, signed, expired, void), `template`, `from`, `to`, `before`, `limit` |
-| `POST /api/signings` | tech | Start a signing: `template`, `customer` {name, phone, email}, `device` {make, model, serial}, `ticket_number`, `fields`, `channel` (link, qr, kiosk), `kiosk`, `draft`, `condition` (see docs/CONDITION.md). Returns the link once |
+| `POST /api/signings` | tech | Start a signing: `template`, `customer` {name, phone, email}, `device` {make, model, serial}, `ticket_number`, `fields`, `channel` (link, qr, kiosk), `kiosk`, `draft`, `condition` (see docs/CONDITION.md), `other_signers` (up to 3 of {role, name}, role one of guardian, owner, account_holder, other; see docs/SIGNING.md). Returns the link once. A signing in any answer lists `other_signers` with n, role, role_label and name |
 | `GET /api/signings/:id` | tech | One signing with its proof, notes, audit events and connector deliveries |
 | `POST /api/signings/:id/send` | tech | Send a draft and get its link |
 | `POST /api/signings/:id/email` | tech | Email a fresh signing link to the customer email on the signing. Any older link stops working. Needs email set up |
@@ -97,7 +97,7 @@ The table below is checked by `test/api-docs.test.js`: a route in the code that 
 | `GET /api/export/copies.zip` | manager | Signed copy PDFs as one ZIP with an index: `from`, `to` (signed date, YYYY-MM-DD), `template`, `audit=1` adds the audit reports; at most 200 records |
 | `GET /api/sign/:token` | public | The customer sign page data |
 | `POST /api/sign/:token/events` | public | Consent and clause marks |
-| `POST /api/sign/:token/complete` | public | Sign and seal |
+| `POST /api/sign/:token/complete` | public | Sign and seal. With other signers: `other_signers_hash` from the page data and `other_signers`, one {typed_name, confirmed, signature} per person in order |
 | `POST /api/sign/:token/sync` | public | A kiosk signing finished offline, sent in one go (see `docs/OFFLINE.md`) |
 | `GET /api/sign/:token/photos/:photo` | public | A device photo of this signing, once the customer agreed to sign on screen |
 | `GET /api/sign/:token/pdf` | public | The customer's signed copy, until the link expires (not on a kiosk) |

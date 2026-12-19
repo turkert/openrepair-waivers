@@ -203,6 +203,67 @@
     return { node, box };
   }
 
+  // ---- other people signing (phase 4): after the customer, each other signer types their name,
+  // signs (drawn, or typed when the shop allows it) and ticks one box. Returns null when nobody else
+  // signs, or { node, pads, check(), value() }.
+  function otherSignersSection(o, w) {
+    if (!o) return null;
+    const cw = o.wording;
+    const fill = (t, n) => t.split('{{n}}').join(String(n));
+    const people = o.signers.map((p) => {
+      const id = 'o' + p.n;
+      const name = el('input', { id: id + '-name', autocomplete: 'off' });
+      const box = el('input', { type: 'checkbox', id: id + '-ok' });
+      const pad = makePad(w);
+      const typedText = el('input', { id: id + '-mark', autocomplete: 'off' });
+      const typedPreview = el('p', { class: 'typed-mark', 'aria-hidden': 'true' });
+      typedText.addEventListener('input', () => { typedPreview.textContent = typedText.value; });
+      const typedBox = el('input', { type: 'checkbox', id: id + '-typed-ok' });
+      const typedArea = el('div', { hidden: true },
+        el('label', { for: id + '-mark', text: 'Signature, typed' }), typedText, typedPreview,
+        el('label', { class: 'check', for: id + '-typed-ok' }, typedBox, el('span', { text: w.typed_confirm })));
+      let method = 'drawn';
+      const drawnArea = el('div', {}, pad.node, el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'secondary', text: w.clear_button, onclick: () => pad.clear() })));
+      const toggle = el('button', { type: 'button', class: 'secondary', text: w.typed_switch, onclick: () => {
+        method = method === 'drawn' ? 'typed' : 'drawn';
+        drawnArea.hidden = method !== 'drawn'; typedArea.hidden = method !== 'typed';
+        toggle.textContent = method === 'drawn' ? w.typed_switch : w.drawn_switch;
+        if (method === 'typed') typedText.focus(); else pad.size();
+      } });
+      const node = el('section', { class: 'other-signer', 'aria-labelledby': id + '-title' },
+        el('h3', { id: id + '-title', text: p.heading }),
+        el('label', { class: 'check', for: id + '-ok' }, box, el('span', { text: cw.confirm })),
+        el('div', { class: 'field' }, el('label', { for: id + '-name', text: cw.name_label }), name),
+        drawnArea, typedArea,
+        state.allow_typed ? el('div', { class: 'buttons' }, toggle) : null);
+      box.addEventListener('change', () => node.classList.toggle('marked', box.checked));
+      return {
+        p, node, pad,
+        // The first thing missing for this person, with the element to focus, or null.
+        missing() {
+          if (!box.checked) return { text: fill(cw.confirm_missing, p.n), focus: box };
+          if (!name.value.trim()) return { text: fill(cw.name_missing, p.n), focus: name };
+          if (method === 'drawn' && pad.empty()) return { text: fill(cw.empty_pad, p.n), focus: null };
+          return null;
+        },
+        value() {
+          return {
+            typed_name: name.value, confirmed: box.checked,
+            signature: method === 'drawn' ? pad.value() : { method: 'typed', text: typedText.value, confirmed: typedBox.checked, confirm_label: w.typed_confirm },
+          };
+        },
+      };
+    });
+    return {
+      node: el('section', { class: 'other-signers', 'aria-labelledby': 'others-title' },
+        el('h2', { id: 'others-title', text: o.title }), el('p', { text: o.intro }), ...people.map((x) => x.node)),
+      sizePads() { people.forEach((x) => x.pad.size()); },
+      missing() { for (const x of people) { const m = x.missing(); if (m) return m; } return null; },
+      value() { return people.map((x) => x.value()); },
+      hash: o.hash,
+    };
+  }
+
   // <conditions> Conditional blocks (phase 4). Kept in step with met() and visibility() in
   // src/conditions.js; test/conditions.test.js runs this copy and the server copy on the same cases.
   function showIfMet(cond, value) {
@@ -340,16 +401,21 @@
       if (method === 'typed') typedText.focus(); else pad.size();
     } });
 
+    const others = otherSignersSection(state.other_signers, w);
+
     const signButton = el('button', { type: 'button', text: w.sign_button, onclick: async () => {
       err.textContent = '';
       if (cond && !cond.box.checked) { err.textContent = state.condition.wording.ack_missing; cond.box.focus(); return; }
       if (method === 'drawn' && pad.empty()) { err.textContent = w.empty_pad; return; }
+      const gap = others ? others.missing() : null;
+      if (gap) { err.textContent = gap.text; if (gap.focus) gap.focus.focus(); return; }
       const fields = {};
       Object.entries(customer).forEach(([id, input]) => { if (input.value !== '' && shownNow(fieldBlocks[id])) fields[id] = input.value; });
       const signature = method === 'drawn' ? pad.value() : { method: 'typed', text: typedText.value, confirmed: typedBox.checked, confirm_label: w.typed_confirm };
       signButton.disabled = true;
       const payload = { fields, typed_name: nameInput.value, signature, button_label: w.sign_button };
       if (cond) { payload.condition_ack = cond.box.checked; payload.condition_hash = state.condition.hash; }
+      if (others) { payload.other_signers = others.value(); payload.other_signers_hash = others.hash; }
       const r = Object.keys(offline.marks).length ? { ok: false, status: 0, data: {} } : await api('POST', '/complete', payload);
       signButton.disabled = false;
       if (noConnection(r) && canGoOffline()) {
@@ -371,12 +437,14 @@
       el('div', { class: 'field' }, el('label', { for: 'typed-name', text: w.typed_name_label }), nameInput),
       drawnArea, typedArea,
       state.allow_typed ? el('div', { class: 'buttons' }, toggle) : null,
+      others ? others.node : null,
       el('p', { text: w.above_button }),
       err,
       el('div', { class: 'buttons' }, signButton),
     );
     show(...parts.filter(Boolean));
     pad.size();
+    if (others) others.sizePads();
   }
 
   function renderOfflineDone() {

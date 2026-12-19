@@ -12,7 +12,7 @@ No monthly fee, no per waiver fee, no limit on documents, devices or staff. You 
 
 | Area | Features |
 |---|---|
-| Signing | Tablet kiosk mode, QR code on screen or printed, a signing link sent by email or text message, or copied, consent to sign electronically as its own step, a tick box or initials per point, drawn signature or typed signature with a confirm step, plus the typed full name |
+| Signing | Tablet kiosk mode, QR code on screen or printed, a signing link sent by email or text message, or copied, consent to sign electronically as its own step, a tick box or initials per point, drawn signature or typed signature with a confirm step, plus the typed full name. Up to three more people (a parent or guardian, the device owner, an account holder) can sign the same document on the same screen |
 | Offline | A kiosk tablet keeps a signing going when the connection drops, keeps it on the tablet and syncs it when the connection is back |
 | Templates | Six starter templates: repair terms, data loss consent, liquid damage disclaimer, abandoned device terms, parts quality acknowledgement, collection sign off. Edit every word in the template editor, add your own points and fields, show a point, paragraph or field only for some staff or customer answers, and every published version is kept with its own fingerprint (hash) |
 | Device details | Make, model, serial or IMEI, ticket number. A device condition record at intake: whether it turns on, visible damage by area, what could not be checked, notes and up to 8 photos. The customer checks it and ticks a box before signing, and it is sealed into the record with a fingerprint of every photo |
@@ -24,7 +24,7 @@ No monthly fee, no per waiver fee, no limit on documents, devices or staff. You 
 | Staff | Unlimited users with tech, manager and admin roles, login throttling, two-step sign in with any authenticator app (an admin can require it for everyone), single sign-on with your own identity provider (Google Workspace, Microsoft Entra ID, Okta and any OpenID Connect provider), API keys |
 | Connectors | Email with your own Resend key, text messages with your own Twilio account or SMS gateway, webhooks signed with HMAC and retried for about 45 hours, a REST API, an MCP server so you can run it from ChatGPT or Claude, and a note on the OpenRepairPOS ticket |
 
-We're working on it: SMTP email when self hosting, multiple signers, more languages, a website embed. See [docs/PRODUCT.md](docs/PRODUCT.md) for the full list.
+We're working on it: SMTP email when self hosting, other signers signing by their own link, more languages, a website embed. See [docs/PRODUCT.md](docs/PRODUCT.md) for the full list.
 
 ## Install
 

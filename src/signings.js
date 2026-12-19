@@ -27,6 +27,7 @@ const CN = require('./connectors');
 const COND = require('./condition');
 const VAL = require('./validity');
 const CONDITIONS = require('./conditions');
+const SIGNERS = require('./signers');
 
 const RECORD_FORMAT = 'openrepair-waivers-record';
 const RECORD_FORMAT_VERSION = 1;
@@ -231,6 +232,7 @@ function signingOut(s) {
     created_at: s.created_at, sent_at: s.sent_at, expires_at: s.expires_at, opened_at: s.opened_at,
     consent_at: s.consent_at, completed_at: s.completed_at, record_id: s.record_id,
     voided_at: s.voided_at, void_reason: s.void_reason, kiosk_id: s.kiosk_id ?? null,
+    other_signers: SIGNERS.forStaff(s),
   };
 }
 
@@ -282,6 +284,7 @@ function createSigning(body, who, origin) {
   const ticket = cleanText(body.ticket_number, 'Ticket number', LIMITS.ticket);
   const staff = readValues(blocks, body.fields, 'staff', 'staff');
   const condition = COND.clean(body.condition);
+  const cosigners = SIGNERS.clean(body.other_signers);
   if (body.draft !== undefined && typeof body.draft !== 'boolean') throw new AppError('draft must be true or false');
   const kiosk = K.activeKiosk(body.kiosk);
   if (kiosk && channel !== 'kiosk') throw new AppError('kiosk can only be given with channel kiosk');
@@ -289,13 +292,15 @@ function createSigning(body, who, origin) {
 
   return tx(() => {
     const r = run(`INSERT INTO signings (template_id, template_slug, version, version_hash, status, channel, customer_name, customer_phone,
-      customer_email, device_make, device_model, device_serial, ticket_number, staff_values, created_by, created_at, condition, email_key, phone_key)
-      VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      customer_email, device_make, device_model, device_serial, ticket_number, staff_values, created_by, created_at, condition, email_key, phone_key, cosigners)
+      VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     template.id, template.slug, version.version, version.hash, channel, name, phone, email, make, model, serial, ticket,
-    canonical(staff), audit.actorOf(who), iso(), condition ? canonical(condition) : null, VAL.emailKey(email), VAL.phoneKey(phone));
+    canonical(staff), audit.actorOf(who), iso(), condition ? canonical(condition) : null, VAL.emailKey(email), VAL.phoneKey(phone),
+    cosigners ? canonical(cosigners) : null);
     const id = Number(r.lastInsertRowid);
     search.indexSigning(findSigning(id));
-    audit.append('signing.created', { who, signing_id: id, data: { template: template.slug, version: version.version, version_hash: version.hash, channel } });
+    // Roles only, never names, and only when there are other signers, so other events keep their shape.
+    audit.append('signing.created', { who, signing_id: id, data: { template: template.slug, version: version.version, version_hash: version.hash, channel, ...(cosigners ? { other_signers: cosigners.map((x) => x.role) } : {}) } });
     if (condition) conditionEvent(findSigning(id), condition, who);
     CN.emit('signing.created', { signing: findSigning(id) });
     if (kiosk) {
@@ -692,6 +697,8 @@ function view(s, visit) {
       const ids = COND.photosOf(s.id).map((p) => p.id);
       out.condition = { ...cond, title: W.CONDITION.title, intro: W.CONDITION.intro, wording: W.CONDITION, hash: COND.versionHash(s), photos: cond.photos.map((p, i) => ({ ...p, id: ids[i] })) };
     }
+    const others = SIGNERS.forSignPage(s);
+    if (others) out.other_signers = others;
   }
   return out;
 }
@@ -801,7 +808,7 @@ function newCode() {
 }
 
 // The object that is hashed and stored as the sealed record.
-function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, lastEventHash, recordId, code, signedAt, offline = null, condition = null }) {
+function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, lastEventHash, recordId, code, signedAt, offline = null, condition = null, cosigners = null }) {
   const staff = JSON.parse(s.staff_values || '{}');
   const conditional = CONDITIONS.hasConditions(blocks);
   const flags = conditional ? shownFlags(s, blocks, customer) : blocks.map(() => true);
@@ -832,6 +839,8 @@ function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, l
     ...(offline ? { offline_details: offline } : {}),
     // Only when staff recorded the device condition, so other records keep their exact shape.
     ...(condition ? { condition } : {}),
+    // Only when other people signed too (phase 4), so other records keep their exact shape.
+    ...(cosigners ? { other_signers: SIGNERS.recordPart(cosigners, signedAt) } : {}),
     // Only for a template with conditions: the block numbers (from 1) left out for this signing.
     ...(conditional ? { hidden_blocks: flags.map((f, i) => (f ? null : i + 1)).filter((n) => n !== null) } : {}),
   };
@@ -860,18 +869,19 @@ function prepareSubmit(s, body, marked) {
   } else if (body.condition_ack !== undefined || body.condition_hash !== undefined) {
     throw new AppError(W.CONDITION.changed, 409);
   }
-  return { blocks, customer, typedName, signature, condition };
+  const cosigners = SIGNERS.check(s, body, checkSignature);
+  return { blocks, customer, typedName, signature, condition, cosigners };
 }
 
 // Seal the record. Runs inside the caller's transaction. offline: details of a kiosk sync.
 function seal(cur, prepared, c, { origin, offline = null } = {}) {
   const signedAt = iso();
-  const captured = audit.append('signature.captured', { ...c, signing_id: cur.id, data: { method: prepared.signature.method, button_label: W.SIGN.sign_button, ...(offline ? { offline: true } : {}), ...(prepared.condition ? { condition_acknowledged: true } : {}) } });
+  const captured = audit.append('signature.captured', { ...c, signing_id: cur.id, data: { method: prepared.signature.method, button_label: W.SIGN.sign_button, ...(offline ? { offline: true } : {}), ...(prepared.condition ? { condition_acknowledged: true } : {}), ...(prepared.cosigners ? { other_signers: prepared.cosigners.map((x) => ({ role: x.role, method: x.signature.method })) } : {}) } });
   const recordId = `rec_${random.hex(10)}`;
   const code = newCode();
   const record = buildRecord(cur, prepared.blocks, {
     customer: prepared.customer, signature: prepared.signature, typedName: prepared.typedName,
-    buttonLabel: W.SIGN.sign_button, lastEventHash: captured.hash, recordId, code, signedAt, offline, condition: prepared.condition,
+    buttonLabel: W.SIGN.sign_button, lastEventHash: captured.hash, recordId, code, signedAt, offline, condition: prepared.condition, cosigners: prepared.cosigners,
   });
   const body2 = canonical(record);
   const hash = sha256(body2);
