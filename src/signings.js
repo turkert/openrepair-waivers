@@ -154,11 +154,20 @@ function shownFlags(s, blocks, customer) {
   return CONDITIONS.visibility(blocks, (f) => (f.filled_by === 'shop' ? f.value : f.filled_by === 'staff' ? (staff[f.id] ?? null) : (customer[f.id] ?? null)));
 }
 
-const valueText = (v) => (v === null || v === undefined || v === '' ? W.SIGN.empty_value : String(v));
+// The sign page wording for a signing: the language of the template version it signs (phase 4,
+// 2026-12-20). A language without wording in src/sign-languages.js gets English.
+function wordsOf(s) {
+  const v = get('SELECT language FROM template_versions WHERE template_id = ? AND version = ?', s.template_id, s.version);
+  return W.wordingFor(v && v.language);
+}
+
+const fillIn = (text, values) => Object.entries(values).reduce((t, [k, v]) => t.split(`{{${k}}}`).join(String(v)), text);
 
 // Fill every placeholder. customer is the customer's field values, or null before they sign, in
 // which case a customer field shows its label in square brackets.
 function filler(s, blocks, customer) {
+  const none = wordsOf(s).SIGN.empty_value;
+  const valueText = (v) => (v === null || v === undefined || v === '' ? none : String(v));
   const staff = JSON.parse(s.staff_values || '{}');
   const fields = Object.fromEntries(blocks.filter((b) => b.type === 'field').map((f) => [f.id, f]));
   const fixed = {
@@ -647,8 +656,8 @@ function auditReportFor(r, s, chain, at = iso()) {
 function customerPdf(token, client) {
   if (typeof token !== 'string' || !TOKEN_RE.test(token)) throw gone();
   const s = get('SELECT * FROM signings WHERE token_hash = ?', tokenHash(token));
-  if (!s || s.status !== 'completed' || !s.record_id || !s.expires_at || s.expires_at <= iso()) throw gone();
-  if (s.channel === 'kiosk') throw new AppError(W.SIGN.copy_kiosk, 403);
+  if (!s || s.status !== 'completed' || !s.record_id || !s.expires_at || s.expires_at <= iso()) throw gone(s);
+  if (s.channel === 'kiosk') throw new AppError(wordsOf(s).SIGN.copy_kiosk, 403);
   const r = recordRow(s.record_id);
   const out = copyFor(r, s);
   tx(() => audit.append('copy.downloaded', { ...customerWho(client), signing_id: s.id, data: { record_id: r.id, file: 'signed_copy', by: 'customer' } }));
@@ -657,8 +666,10 @@ function customerPdf(token, client) {
 
 // ---------- customer side (public, by token)
 
-function gone() {
-  return new AppError(W.SIGN.expired.replace('{{shop.name}}', shopName()), 410);
+// s: the signing behind the link when there is one, so the message is in its language.
+function gone(s = null) {
+  const L = s ? wordsOf(s) : W;
+  return new AppError(L.SIGN.expired.replace('{{shop.name}}', shopName()), 410);
 }
 
 // The signing behind a token, if it can still be signed. Unknown, used, void and expired links
@@ -666,8 +677,8 @@ function gone() {
 function live(token) {
   if (typeof token !== 'string' || !TOKEN_RE.test(token)) throw gone();
   const s = get('SELECT * FROM signings WHERE token_hash = ?', tokenHash(token));
-  if (!s || !LIVE.includes(s.status)) throw gone();
-  if (s.expires_at <= iso()) { expire(s); throw gone(); }
+  if (!s || !LIVE.includes(s.status)) throw gone(s);
+  if (s.expires_at <= iso()) { expire(s); throw gone(s); }
   return s;
 }
 
@@ -683,21 +694,22 @@ function view(s, visit) {
   const blocks = blocksOf(s);
   const name = shopName();
   const t = get('SELECT name FROM templates WHERE id = ?', s.template_id);
+  const L = wordsOf(s);
   const out = {
-    stage: s.consent_at ? 'document' : 'consent', visit, shop_name: name, kiosk: s.channel === 'kiosk',
-    footer: (s.ticket_number ? W.SIGN.footer : W.SIGN.footer_no_ticket).replace('{{shop.name}}', name).replace('{{ticket.number}}', s.ticket_number || ''),
-    consent: { ...W.CONSENT, body: W.CONSENT.body.replace('{{shop.name}}', name), hash: W.consentHash() },
-    wording: W.SIGN, allow_typed: allowTyped(), typed_confirm_hash: W.typedConfirmHash(),
+    stage: s.consent_at ? 'document' : 'consent', visit, shop_name: name, kiosk: s.channel === 'kiosk', language: L.code,
+    footer: (s.ticket_number ? L.SIGN.footer : L.SIGN.footer_no_ticket).replace('{{shop.name}}', name).replace('{{ticket.number}}', s.ticket_number || ''),
+    consent: { ...L.CONSENT, body: L.CONSENT.body.replace('{{shop.name}}', name), hash: L.consentHash() },
+    wording: L.SIGN, allow_typed: allowTyped(), typed_confirm_hash: L.typedConfirmHash(),
   };
   if (s.consent_at) {
     out.document = { title: t.name, version: s.version, version_hash: s.version_hash, blocks: shownBlocks(s, blocks, null) };
     out.marks = Object.fromEntries(all('SELECT clause_id, mark FROM signing_marks WHERE signing_id = ?', s.id).map((m) => [m.clause_id, m.mark]));
-    const cond = COND.section(s);
+    const cond = COND.section(s, null, L);
     if (cond) {
       const ids = COND.photosOf(s.id).map((p) => p.id);
-      out.condition = { ...cond, title: W.CONDITION.title, intro: W.CONDITION.intro, wording: W.CONDITION, hash: COND.versionHash(s), photos: cond.photos.map((p, i) => ({ ...p, id: ids[i] })) };
+      out.condition = { ...cond, title: L.CONDITION.title, intro: L.CONDITION.intro, wording: L.CONDITION, hash: COND.versionHash(s), photos: cond.photos.map((p, i) => ({ ...p, id: ids[i] })) };
     }
-    const others = SIGNERS.forSignPage(s);
+    const others = SIGNERS.forSignPage(s, L);
     if (others) out.other_signers = others;
   }
   return out;
@@ -716,7 +728,7 @@ function openForCustomer(token, visit, client) {
     audit.append('document.opened', { ...c, signing_id: s.id, data: {} });
     if (!s.opened_at) CN.emit('signing.opened', { signing: findSigning(s.id) });
     if (s.consent_at) audit.append('document.shown', { ...c, signing_id: s.id, data: { version_hash: s.version_hash } });
-    else audit.append('consent.shown', { ...c, signing_id: s.id, data: { consent_hash: W.consentHash(), consent_version: W.CONSENT.version } });
+    else { const L = wordsOf(s); audit.append('consent.shown', { ...c, signing_id: s.id, data: { consent_hash: L.consentHash(), consent_version: L.CONSENT.version } }); }
     return view(findSigning(s.id), v);
   });
 }
@@ -727,28 +739,29 @@ function customerEvent(token, body, client) {
   const c = customerWho(client);
   return tx(() => {
     const s = findSigning(s0.id);
+    const L = wordsOf(s);
     switch (body.type) {
       case 'consent.accepted': {
-        if (body.agree !== true) throw new AppError('Please tick the box to agree before you continue.');
+        if (body.agree !== true) throw new AppError(L.SIGN.agree_missing);
         if (s.consent_at) return view(s, s.visit_id);
-        const hash = W.consentHash();
+        const hash = L.consentHash();
         run('UPDATE signings SET consent_at = ?, consent_hash = ? WHERE id = ?', iso(), hash, s.id);
-        audit.append('consent.accepted', { ...c, signing_id: s.id, data: { consent_hash: hash, consent_version: W.CONSENT.version } });
+        audit.append('consent.accepted', { ...c, signing_id: s.id, data: { consent_hash: hash, consent_version: L.CONSENT.version } });
         audit.append('document.shown', { ...c, signing_id: s.id, data: { version_hash: s.version_hash } });
         return view(findSigning(s.id), s.visit_id);
       }
       case 'consent.declined': {
         // Declining does not close the link: the customer can still change their mind.
         if (s.consent_at) throw new AppError('You have already agreed to sign on screen. Ask a member of staff if you would rather sign on paper.', 409);
-        audit.append('consent.declined', { ...c, signing_id: s.id, data: { consent_hash: W.consentHash() } });
-        return { declined: true, message: W.CONSENT.declined };
+        audit.append('consent.declined', { ...c, signing_id: s.id, data: { consent_hash: L.consentHash() } });
+        return { declined: true, message: L.CONSENT.declined };
       }
       case 'clause.marked': {
         if (!s.consent_at) throw new AppError('Please agree to sign on screen first.', 409);
         const clause = markable(s, blocksOf(s), body.clause);
         let mark = 'ticked';
         if (clause.ack === 'initials') {
-          mark = cleanText(body.initials, W.SIGN.initials_label, LIMITS.initials, { required: true });
+          mark = cleanText(body.initials, L.SIGN.initials_label, LIMITS.initials, { required: true });
           if (!/^[\p{L}][\p{L}\p{M}. '-]*$/u.test(mark)) throw new AppError('Initials can only hold letters');
         } else if (body.initials !== undefined) throw new AppError('This point is ticked, not initialled');
         const had = get('SELECT mark FROM signing_marks WHERE signing_id = ? AND clause_id = ?', s.id, clause.id);
@@ -766,16 +779,17 @@ function customerEvent(token, body, client) {
 
 const isInt = (n, lo, hi) => Number.isSafeInteger(n) && n >= lo && n <= hi;
 
-function checkSignature(sig) {
-  if (!sig || typeof sig !== 'object' || Array.isArray(sig)) throw new AppError(W.SIGN.empty_pad);
+// L: the sign page wording of the signing (src/sign-wording.js wordingFor).
+function checkSignature(sig, L = W) {
+  if (!sig || typeof sig !== 'object' || Array.isArray(sig)) throw new AppError(L.SIGN.empty_pad);
   if (sig.method === 'drawn') {
     const { width, height, strokes } = sig;
     if (!isInt(width, LIMITS.pad_min_width, LIMITS.pad_max) || !isInt(height, LIMITS.pad_min_height, LIMITS.pad_max)) throw new AppError('The signature box is too small. Turn the device or use a bigger screen.');
-    if (!Array.isArray(strokes) || !strokes.length) throw new AppError(W.SIGN.empty_pad);
+    if (!Array.isArray(strokes) || !strokes.length) throw new AppError(L.SIGN.empty_pad);
     if (strokes.length > LIMITS.strokes) throw new AppError('The signature has too many lines. Press Clear and sign again.');
     let points = 0;
     const clean = strokes.map((st) => {
-      if (!Array.isArray(st) || !st.length) throw new AppError(W.SIGN.empty_pad);
+      if (!Array.isArray(st) || !st.length) throw new AppError(L.SIGN.empty_pad);
       return st.map((p) => {
         // Whole numbers only, so the record hashes the same everywhere: x, y in pad pixels, t in
         // milliseconds since the first touch.
@@ -792,10 +806,10 @@ function checkSignature(sig) {
     if (!allowTyped()) throw new AppError('This shop asks for a drawn signature. Please draw your signature in the box.');
     const text = cleanText(sig.text, 'Your typed signature', LIMITS.typed, { required: true });
     if (sig.confirmed !== true) throw new AppError('Please tick the box to confirm the typed name is your signature.');
-    if (sig.confirm_label !== W.SIGN.typed_confirm) throw new AppError('Please reload the page and sign again.');
-    return { method: 'typed', text, confirm_label: W.SIGN.typed_confirm, confirm_hash: W.typedConfirmHash() };
+    if (sig.confirm_label !== L.SIGN.typed_confirm) throw new AppError(L.SIGN.reload);
+    return { method: 'typed', text, confirm_label: L.SIGN.typed_confirm, confirm_hash: L.typedConfirmHash() };
   }
-  throw new AppError(W.SIGN.empty_pad);
+  throw new AppError(L.SIGN.empty_pad);
 }
 
 function newCode() {
@@ -808,7 +822,7 @@ function newCode() {
 }
 
 // The object that is hashed and stored as the sealed record.
-function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, lastEventHash, recordId, code, signedAt, offline = null, condition = null, cosigners = null }) {
+function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, lastEventHash, recordId, code, signedAt, offline = null, condition = null, cosigners = null, words = W }) {
   const staff = JSON.parse(s.staff_values || '{}');
   const conditional = CONDITIONS.hasConditions(blocks);
   const flags = conditional ? shownFlags(s, blocks, customer) : blocks.map(() => true);
@@ -832,7 +846,9 @@ function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, l
     signer: { name: s.customer_name, phone: s.customer_phone, email: s.customer_email },
     device: { make: s.device_make, model: s.device_model, serial: s.device_serial },
     ticket_number: s.ticket_number, channel: s.channel,
-    consent: { version: W.CONSENT.version, text: W.CONSENT.body.replace('{{shop.name}}', name), checkbox: W.CONSENT.checkbox, hash: s.consent_hash, accepted_at: s.consent_at },
+    consent: { version: words.CONSENT.version, text: words.CONSENT.body.replace('{{shop.name}}', name), checkbox: words.CONSENT.checkbox, hash: s.consent_hash, accepted_at: s.consent_at },
+    // Only when the sign page was not in English (phase 4), so English records keep their exact shape.
+    ...(words.code && words.code !== 'en' ? { language: words.code } : {}),
     created_at: s.created_at, opened_at: s.opened_at, signed_at: signedAt,
     offline: !!offline, last_event_hash: lastEventHash,
     // Only on a record signed offline on a kiosk tablet, so online records keep their exact shape.
@@ -840,7 +856,7 @@ function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, l
     // Only when staff recorded the device condition, so other records keep their exact shape.
     ...(condition ? { condition } : {}),
     // Only when other people signed too (phase 4), so other records keep their exact shape.
-    ...(cosigners ? { other_signers: SIGNERS.recordPart(cosigners, signedAt) } : {}),
+    ...(cosigners ? { other_signers: SIGNERS.recordPart(cosigners, signedAt, words) } : {}),
     // Only for a template with conditions: the block numbers (from 1) left out for this signing.
     ...(conditional ? { hidden_blocks: flags.map((f, i) => (f ? null : i + 1)).filter((n) => n !== null) } : {}),
   };
@@ -850,38 +866,39 @@ function buildRecord(s, blocks, { customer, signature, typedName, buttonLabel, l
 // accepted. marked: the clause ids marked so far (online from signing_marks, offline from the sync).
 function prepareSubmit(s, body, marked) {
   if (!s.consent_at) throw new AppError('Please agree to sign on screen first.', 409);
+  const L = wordsOf(s);
   const blocks = blocksOf(s);
   const customer = readValues(blocks, body.fields, 'customer', 'customer', JSON.parse(s.staff_values || '{}'));
   // Only the points shown to this customer count, numbered as the sign page numbers them.
   const flags = shownFlags(s, blocks, customer);
   blocks.filter((b, i) => b.type === 'clause' && flags[i]).forEach((b, i) => {
-    if (b.required && !marked.has(b.id)) throw new AppError(`Point ${i + 1}: ${W.SIGN.clause_not_marked}`);
+    if (b.required && !marked.has(b.id)) throw new AppError(`${fillIn(L.SIGN.point, { n: i + 1 })}: ${L.SIGN.clause_not_marked}`);
   });
   const sigBlock = blocks.find((b) => b.type === 'signature');
   const typedName = cleanText(body.typed_name, 'Your full name', LIMITS.name, { required: sigBlock.typed_name_required });
-  const signature = checkSignature(body.signature);
-  if (body.button_label !== W.SIGN.sign_button) throw new AppError('Please reload the page and sign again.');
+  const signature = checkSignature(body.signature, L);
+  if (body.button_label !== L.SIGN.sign_button) throw new AppError(L.SIGN.reload);
   let condition = null;
   if (COND.has(s)) {
-    if (body.condition_hash !== COND.versionHash(s)) throw new AppError(W.CONDITION.changed, 409);
-    if (body.condition_ack !== true) throw new AppError(W.CONDITION.ack_missing);
-    condition = COND.section(s);
+    if (body.condition_hash !== COND.versionHash(s)) throw new AppError(L.CONDITION.changed, 409);
+    if (body.condition_ack !== true) throw new AppError(L.CONDITION.ack_missing);
+    condition = COND.section(s, null, L);
   } else if (body.condition_ack !== undefined || body.condition_hash !== undefined) {
-    throw new AppError(W.CONDITION.changed, 409);
+    throw new AppError(L.CONDITION.changed, 409);
   }
-  const cosigners = SIGNERS.check(s, body, checkSignature);
-  return { blocks, customer, typedName, signature, condition, cosigners };
+  const cosigners = SIGNERS.check(s, body, (sig) => checkSignature(sig, L), L);
+  return { blocks, customer, typedName, signature, condition, cosigners, words: L };
 }
 
 // Seal the record. Runs inside the caller's transaction. offline: details of a kiosk sync.
 function seal(cur, prepared, c, { origin, offline = null } = {}) {
   const signedAt = iso();
-  const captured = audit.append('signature.captured', { ...c, signing_id: cur.id, data: { method: prepared.signature.method, button_label: W.SIGN.sign_button, ...(offline ? { offline: true } : {}), ...(prepared.condition ? { condition_acknowledged: true } : {}), ...(prepared.cosigners ? { other_signers: prepared.cosigners.map((x) => ({ role: x.role, method: x.signature.method })) } : {}) } });
+  const captured = audit.append('signature.captured', { ...c, signing_id: cur.id, data: { method: prepared.signature.method, button_label: prepared.words.SIGN.sign_button, ...(offline ? { offline: true } : {}), ...(prepared.condition ? { condition_acknowledged: true } : {}), ...(prepared.cosigners ? { other_signers: prepared.cosigners.map((x) => ({ role: x.role, method: x.signature.method })) } : {}) } });
   const recordId = `rec_${random.hex(10)}`;
   const code = newCode();
   const record = buildRecord(cur, prepared.blocks, {
     customer: prepared.customer, signature: prepared.signature, typedName: prepared.typedName,
-    buttonLabel: W.SIGN.sign_button, lastEventHash: captured.hash, recordId, code, signedAt, offline, condition: prepared.condition, cosigners: prepared.cosigners,
+    buttonLabel: prepared.words.SIGN.sign_button, lastEventHash: captured.hash, recordId, code, signedAt, offline, condition: prepared.condition, cosigners: prepared.cosigners, words: prepared.words,
   });
   const body2 = canonical(record);
   const hash = sha256(body2);
@@ -911,18 +928,19 @@ function complete(token, body, client, origin) {
   const c = customerWho(client);
   return tx(() => {
     const cur = findSigning(s.id);
-    if (!LIVE.includes(cur.status)) throw gone();
+    if (!LIVE.includes(cur.status)) throw gone(cur);
     const { recordId, code, hash } = seal(cur, prepared, c, { origin });
     return doneOut(cur, { recordId, code, hash });
   });
 }
 
 function doneOut(cur, { recordId, code, hash }) {
+  const L = wordsOf(cur);
   return {
     done: true, record_id: recordId, verify_code: code, record_hash: hash, kiosk: cur.channel === 'kiosk',
     wording: {
-      title: W.SIGN.done_title, body: W.SIGN.done_body, kiosk: W.SIGN.done_kiosk,
-      copy: cur.channel === 'kiosk' ? W.SIGN.copy_kiosk : W.SIGN.copy_note, copy_kiosk: W.SIGN.copy_kiosk, download: W.SIGN.download_button, verify: W.SIGN.verify_link,
+      title: L.SIGN.done_title, body: L.SIGN.done_body, kiosk: L.SIGN.done_kiosk,
+      copy: cur.channel === 'kiosk' ? L.SIGN.copy_kiosk : L.SIGN.copy_note, copy_kiosk: L.SIGN.copy_kiosk, download: L.SIGN.download_button, verify: L.SIGN.verify_link,
     },
     copy_until: cur.channel === 'kiosk' ? null : cur.expires_at,
   };
@@ -973,6 +991,7 @@ function syncOffline(token, body, client, origin) {
     const consentAt = s.consent_at ? null : deviceTime(body.consent_at, 'consent_at');
     const signedAtDevice = deviceTime(body.signed_at, 'signed_at');
     const blocks = blocksOf(s);
+    const L = wordsOf(s);
     const marks = Array.isArray(body.marks) ? body.marks.slice(0, 200) : [];
     const have = new Set(all('SELECT clause_id FROM signing_marks WHERE signing_id = ?', s.id).map((m) => m.clause_id));
     const newMarks = [];
@@ -981,18 +1000,18 @@ function syncOffline(token, body, client, origin) {
       if (have.has(clause.id)) continue;
       let mark = 'ticked';
       if (clause.ack === 'initials') {
-        mark = cleanText(m.initials, W.SIGN.initials_label, LIMITS.initials, { required: true });
+        mark = cleanText(m.initials, L.SIGN.initials_label, LIMITS.initials, { required: true });
         if (!/^[\p{L}][\p{L}\p{M}. '-]*$/u.test(mark)) throw new AppError('Initials can only hold letters');
       }
       newMarks.push({ clause, mark, at: deviceTime(m.at, 'mark time') });
       have.add(clause.id);
     }
     // Check the submit as if it were online, before anything is written.
-    const cur0 = consentAt ? { ...s, consent_at: consentAt, consent_hash: W.consentHash() } : s;
+    const cur0 = consentAt ? { ...s, consent_at: consentAt, consent_hash: L.consentHash() } : s;
     const prepared = prepareSubmit(cur0, body, have);
     if (consentAt) {
-      run('UPDATE signings SET consent_at = ?, consent_hash = ? WHERE id = ?', consentAt, W.consentHash(), s.id);
-      audit.append('consent.accepted', { ...c, signing_id: s.id, data: { consent_hash: W.consentHash(), consent_version: W.CONSENT.version, offline: true, at_device: consentAt } });
+      run('UPDATE signings SET consent_at = ?, consent_hash = ? WHERE id = ?', consentAt, L.consentHash(), s.id);
+      audit.append('consent.accepted', { ...c, signing_id: s.id, data: { consent_hash: L.consentHash(), consent_version: L.CONSENT.version, offline: true, at_device: consentAt } });
       audit.append('document.shown', { ...c, signing_id: s.id, data: { version_hash: s.version_hash, offline: true } });
     }
     for (const m of newMarks) {

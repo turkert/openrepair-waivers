@@ -50,7 +50,7 @@ const of = (s) => (s && s.cosigners ? JSON.parse(s.cosigners) : null);
 const has = (s) => !!of(s);
 
 // The fingerprint the sign page sends back, so a list changed while signing is refused.
-const versionHash = (s) => sha256(canonical({ wording: W.cosignHash(), signers: of(s) || [] }));
+const versionHash = (s, L = W) => sha256(canonical({ wording: L.cosignHash(), signers: of(s) || [] }));
 
 const fill = (text, n, extra = {}) => Object.entries({ n, ...extra }).reduce((t, [k, v]) => t.split(`{{${k}}}`).join(String(v)), text);
 
@@ -59,47 +59,50 @@ const fill = (text, n, extra = {}) => Object.entries({ n, ...extra }).reduce((t,
 const forStaff = (s) => (of(s) || []).map((x, i) => ({ n: i + 2, role: x.role, role_label: W.COSIGN.roles[x.role], name: x.name }));
 
 // The sign page section, or null when nobody else signs.
-function forSignPage(s) {
+// L: the sign page wording of the signing (src/sign-wording.js wordingFor), English by default.
+function forSignPage(s, L = W) {
   const list = of(s);
   if (!list) return null;
+  const C = L.COSIGN;
   return {
-    title: W.COSIGN.title, intro: W.COSIGN.intro, wording: W.COSIGN, hash: versionHash(s),
-    signers: list.map((x, i) => ({ n: i + 2, role: x.role, role_label: W.COSIGN.roles[x.role], heading: fill(W.COSIGN.heading, i + 2, { role: W.COSIGN.roles[x.role], name: x.name }) })),
+    title: C.title, intro: C.intro, wording: C, hash: versionHash(s, L),
+    signers: list.map((x, i) => ({ n: i + 2, role: x.role, role_label: C.roles[x.role], heading: fill(C.heading, i + 2, { role: C.roles[x.role], name: x.name }) })),
   };
 }
 
 // The other signers part of a submit, checked before anything is written. checkSignature and
 // allowTyped come from src/signings.js, so every signature follows the same rules as the customer's.
 // Returns null when nobody else signs.
-function check(s, body, checkSignature) {
+function check(s, body, checkSignature, L = W) {
+  const C = L.COSIGN;
   const list = of(s);
   if (!list) {
-    if (body.other_signers !== undefined || body.other_signers_hash !== undefined) throw new AppError(W.COSIGN.changed, 409);
+    if (body.other_signers !== undefined || body.other_signers_hash !== undefined) throw new AppError(C.changed, 409);
     return null;
   }
-  if (body.other_signers_hash !== versionHash(s)) throw new AppError(W.COSIGN.changed, 409);
+  if (body.other_signers_hash !== versionHash(s, L)) throw new AppError(C.changed, 409);
   const given = body.other_signers;
-  if (!Array.isArray(given) || given.length !== list.length) throw new AppError(W.COSIGN.changed, 409);
+  if (!Array.isArray(given) || given.length !== list.length) throw new AppError(C.changed, 409);
   return list.map((x, i) => {
     const n = i + 2;
     const g = given[i];
-    if (!g || typeof g !== 'object' || Array.isArray(g)) throw new AppError(fill(W.COSIGN.name_missing, n));
+    if (!g || typeof g !== 'object' || Array.isArray(g)) throw new AppError(fill(C.name_missing, n));
     let typed;
-    try { typed = cleanName(g.typed_name, 'name'); } catch { throw new AppError(fill(W.COSIGN.name_missing, n)); }
-    if (g.confirmed !== true) throw new AppError(fill(W.COSIGN.confirm_missing, n));
+    try { typed = cleanName(g.typed_name, 'name'); } catch { throw new AppError(fill(C.name_missing, n)); }
+    if (g.confirmed !== true) throw new AppError(fill(C.confirm_missing, n));
     let signature;
     try { signature = checkSignature(g.signature); } catch (e) {
       if (!(e instanceof AppError)) throw e;
-      throw new AppError(e.message === W.SIGN.empty_pad ? fill(W.COSIGN.empty_pad, n) : `Signer ${n}: ${e.message}`, e.status);
+      throw new AppError(e.message === L.SIGN.empty_pad ? fill(C.empty_pad, n) : `Signer ${n}: ${e.message}`, e.status);
     }
-    return { n, role: x.role, role_label: W.COSIGN.roles[x.role], name: x.name, typed_name: typed, signature, confirm_label: W.COSIGN.confirm };
+    return { n, role: x.role, role_label: C.roles[x.role], name: x.name, typed_name: typed, signature, confirm_label: C.confirm };
   });
 }
 
 // The record section: the wording hash once, then each signer with the time the record was sealed.
-function recordPart(signers, signedAt) {
+function recordPart(signers, signedAt, L = W) {
   return {
-    wording_version: W.COSIGN.version, wording_hash: W.cosignHash(), title: W.COSIGN.title,
+    wording_version: L.COSIGN.version, wording_hash: L.cosignHash(), title: L.COSIGN.title,
     signers: signers.map((x) => ({ ...x, signed_at: signedAt })),
   };
 }

@@ -51,6 +51,9 @@ It also runs on Node.js 22.5 or newer on the shop's own computer, with the data 
 - The customer sees the consent to sign electronically first, then the document, then ticks or initials each point, types their name and signs by drawing or by typing with a confirm step. The typed way works with a keyboard only. The record says which way was used.
 - The customer gets a PDF copy by download from their link, or by email when email is set up.
 
+### Languages
+- The customer sign page follows the language of the template being signed: the consent step, instructions, buttons, error messages, the device condition and other signers sections and the thank you screen. English, Spanish, French, German and Portuguese today; a template in another language gets the English sign page. The record stores the language and the exact wording the customer saw, with its hashes. The translated wording is a starting point: have someone who speaks the language well read it. See docs/LANGUAGES.md.
+
 ### Offline
 - On a kiosk tablet, when the connection drops after the document is on screen, the signing goes on and is kept on the tablet. It syncs when the connection is back. The record shows it was signed offline, with the tablet times and the server receive time. A sync is accepted once. A sync that does not match its document is kept for review, not dropped.
 
@@ -102,7 +105,7 @@ Staff screens link to the Parts4Cells catalog (a wholesale phone parts supplier)
 
 ## We're working on it
 
-SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, the signed copy link by text message, re sign prompts on the kiosk and from an OpenRepairPOS ticket, other signers signing by their own separate link, a template that asks for a parent or guardian on its own, more languages with a bundled font for PDFs, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
+SMTP email when self hosting, device photos inside the PDF copy and in an optional R2 bucket, the signed copy link by text message, re sign prompts on the kiosk and from an OpenRepairPOS ticket, other signers signing by their own separate link, a template that asks for a parent or guardian on its own, more languages with a bundled font for PDFs, PDF copy and audit report labels in the customer's language, customer field messages in the customer's language, importing an export into a new install, tags and retention rules, starting a signing from an OpenRepairPOS ticket, optional trusted timestamps, a website embed, template import and export, a Docker file and a backup helper.
 
 ## Things not to claim
 

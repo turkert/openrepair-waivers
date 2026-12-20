@@ -97,7 +97,7 @@ Managers and admins can void a signing. A reason is required. Voiding stops the 
 
 ## Templates
 
-The Templates screen lists every template, archived ones included, with its current version, when it was last published and whether a draft is waiting, under the not legal advice notice. Managers and admins get New template, Edit and Archive (or Bring back). The template editor is described in docs/TEMPLATES.md, including Show only when, which shows a block only for some staff or customer answers. Beside the parts quality acknowledgement template only, the editor shows a parts link to Parts4Cells in its side column, outside the document text.
+The Templates screen lists every template, archived ones included, with its current version, when it was last published and whether a draft is waiting, under the not legal advice notice. Managers and admins get New template, Edit and Archive (or Bring back). The template editor is described in docs/TEMPLATES.md, including Show only when, which shows a block only for some staff or customer answers, and Language of this template, which sets the language of the customer sign page (docs/LANGUAGES.md). Beside the parts quality acknowledgement template only, the editor shows a parts link to Parts4Cells in its side column, outside the document text.
 
 Under the editor, managers and admins set How long a signature counts for the template: a number of days, a cut off date, and whether a new version asks for a new signature. Save rule saves it straight away, without publishing a new version, since it is not part of the text the customer signs. See docs/VALIDITY.md.
 

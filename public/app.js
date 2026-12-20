@@ -122,6 +122,11 @@
   const SIGNER_ROLES = { guardian: 'Parent or guardian', owner: 'Device owner', account_holder: 'Account holder', other: 'Other signer' };
   const SIGNER_MAX = 3;
 
+  // ---- sign page languages (phase 4). Equal to LANGUAGES in src/sign-wording.js, which
+  // test/languages.test.js checks. A template in another language gets the English sign page.
+  const SIGN_LANGUAGES = [['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['pt', 'Português']];
+  const signLanguageOf = (code) => { const c = String(code || 'en').toLowerCase(); return SIGN_LANGUAGES.find(([k]) => k === c || k === c.split('-')[0]); };
+
   // Rows of role and name. initial: [{ role, name }]. value() gives what the API takes.
   function signersEditor(initial) {
     const rows = [];
@@ -705,6 +710,7 @@
     const ed = {
       blocks: JSON.parse(JSON.stringify(draft ? draft.blocks : isNew ? [newBlock('heading', []), newBlock('paragraph', []), newBlock('signature', [])] : t.active.blocks)),
       note: draft ? draft.editor_note || '' : (t && t.active && t.active.editor_note) || '',
+      language: (draft && draft.language) || (t && t.template.language) || 'en',
     };
     editor.slug = isNew ? null : t.template.slug;
     const err = errorBox();
@@ -716,6 +722,14 @@
     const preview = h('section', { class: 'preview', hidden: true, 'aria-label': 'Preview as customer' });
     const touch = () => { editor.dirty = true; status.textContent = 'Changes not saved yet.'; };
     noteInput.addEventListener('input', () => { ed.note = noteInput.value; touch(); });
+    // The language of the template text. The customer sign page, its buttons and the consent step
+    // follow it (phase 4); a language that has no sign page wording yet gets the English sign page.
+    const langOptions = SIGN_LANGUAGES.map(([v, l]) => [v, l]);
+    if (!SIGN_LANGUAGES.some(([v]) => v === ed.language)) langOptions.push([ed.language, signLanguageOf(ed.language) ? `${ed.language} (sign page in ${signLanguageOf(ed.language)[1]})` : `${ed.language} (sign page in English)`]);
+    const langSelect = h('select', { id: 'template-language' }, langOptions.map(([v, l]) => h('option', { value: v, text: l, selected: v === ed.language })));
+    langSelect.addEventListener('change', () => { ed.language = langSelect.value; touch(); });
+    const langField = h('div', { class: 'field' }, h('label', { for: 'template-language', text: 'Language of this template' }), langSelect,
+      h('p', { class: 'muted small', text: 'The customer sign page, its buttons and the consent step use this language. Write the template text in the same language. The translated sign page wording is a starting point: have someone who speaks the language well read it before you use it.' }));
 
     function input(tag, attrs, value, set) {
       const el = h(tag, attrs);
@@ -855,7 +869,7 @@
       if (!c.show_if) delete c.show_if;
       else if (!['is', 'is_not'].includes(c.show_if.op)) c.show_if = { field: c.show_if.field, op: c.show_if.op };
       return c;
-    }), editor_note: ed.note || undefined });
+    }), language: ed.language || 'en', editor_note: ed.note || undefined });
 
     async function saveDraft() {
       await api('PUT', `/templates/${encodeURIComponent(editor.slug)}/draft`, payload());
@@ -966,7 +980,7 @@
       h('div', { class: 'editor' },
         h('div', { class: 'editor-main' },
           isNew ? field('Template name', nameInput) : null,
-          list, preview,
+          list, preview, langField,
           field('Note for staff. Never shown to customers.', noteInput),
           err, buttons, status, validityBox),
         side),

@@ -87,6 +87,7 @@ Open Templates and pick a template, or press New template. Managers and admins c
 - Add a block from the menu beside the editor: Heading, Paragraph, Numbered point (a clause with a tick box or initials), Shop field and Signature. A field can be filled in by the shop once, by staff for each signing, or by the customer on the sign page.
 - Move blocks up or down, or remove them. Under each text box, Insert a field adds a placeholder from the list, so a typo never reaches a customer.
 - A shop field with no value shows: "Fill in your own prices, periods and terms. The starter text leaves them blank on purpose."
+- Language of this template: the customer sign page, its buttons and the consent step use it (English, Spanish, French, German or Portuguese; any other code gets the English sign page). Changing only the language and publishing makes a new version. See docs/LANGUAGES.md.
 - Note for staff. Never shown to customers. It is the editor note described above.
 - Preview as customer shows the document as the sign page lays it out, with placeholders in square brackets, and runs every save rule.
 - Save draft keeps your work as a draft. A draft can be unfinished, for example with no Signature block yet. Customers keep getting the published version until you publish. Leaving the editor with changes saves them as the draft too. Discard the draft to go back to the published version.

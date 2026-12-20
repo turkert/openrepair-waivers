@@ -42,6 +42,29 @@ const SIGN = Object.freeze({
   footer: 'Signing for {{shop.name}}. Ticket {{ticket.number}}.',
   footer_no_ticket: 'Signing for {{shop.name}}.',
   empty_value: 'none',
+  // Sign page text that is not hashed (languages, 2026-12-20). Kept here so every language has it.
+  page_title: 'Sign your document',
+  gone_title: 'This link cannot be used',
+  no_connection: 'No connection. Check the internet connection and try again.',
+  went_wrong: 'Something went wrong. Please ask a member of staff.',
+  agree_missing: 'Please tick the box to agree before you continue.',
+  signature_added: 'Signature added',
+  signature_cleared: 'Signature cleared',
+  typed_mark_label: 'Your signature, typed',
+  other_typed_mark_label: 'Signature, typed',
+  add_initials: 'Add initials',
+  optional: '(optional)',
+  point_of: 'Point {{n}} of {{count}}',
+  point: 'Point {{n}}',
+  signature_heading: 'Signature',
+  name_missing: 'Your full name is missing',
+  keep_failed: 'This tablet could not keep the signing. Please ask a member of staff.',
+  offline_title: 'Thank you, you have signed',
+  offline_body: 'This tablet has no internet connection right now, so your signed document is kept on it and will be sent to the shop as soon as the connection is back.',
+  offline_copy: 'Ask a member of staff if you would like your copy.',
+  record_hash_label: 'Record hash',
+  thank_you: 'Thank you.',
+  reload: 'Please reload the page and sign again.',
 });
 
 // The device condition section (phase 4, 2026-12-13): what staff wrote down about the device when
@@ -95,11 +118,45 @@ const COSIGN = Object.freeze({
   changed: 'The list of people signing was changed while you were signing. Please reload the page.',
 });
 
-// The parts of the wording that go into a record, each with its own hash.
-const consentHash = () => hashOf({ version: CONSENT.version, title: CONSENT.title, body: CONSENT.body, checkbox: CONSENT.checkbox });
-const typedConfirmHash = () => hashOf({ typed_confirm: SIGN.typed_confirm });
+// The parts of the wording that go into a record, each with its own hash. For English these are
+// the same hashes as before languages came (test/languages.test.js pins them).
+const hashesFor = (P) => ({
+  consentHash: () => hashOf({ version: P.CONSENT.version, title: P.CONSENT.title, body: P.CONSENT.body, checkbox: P.CONSENT.checkbox }),
+  typedConfirmHash: () => hashOf({ typed_confirm: P.SIGN.typed_confirm }),
+  conditionHash: () => hashOf(P.CONDITION),
+  cosignHash: () => hashOf(P.COSIGN),
+});
 
-const conditionHash = () => hashOf(CONDITION);
-const cosignHash = () => hashOf(COSIGN);
+// ---------- languages (phase 4, 2026-12-20)
+//
+// The sign page speaks the language of the template version being signed. English is above; the
+// other languages are in src/sign-languages.js, with exactly the same keys. A template in a
+// language that has no wording here gets the English sign page. Only languages whose letters the
+// PDF fonts can draw are listed; test/languages.test.js checks every character.
+const EN = Object.freeze({ code: 'en', name: 'English', CONSENT, SIGN, CONDITION, COSIGN });
+const PACKS = Object.freeze({ en: EN, ...require('./sign-languages').PACKS });
+const LANGUAGES = Object.freeze(Object.values(PACKS).map((p) => Object.freeze({ code: p.code, name: p.name })));
 
-module.exports = { CONSENT, SIGN, CONDITION, COSIGN, consentHash, typedConfirmHash, conditionHash, cosignHash };
+// The wording code for a template language code: the exact code, else its first part (pt-BR is
+// pt), else en.
+function resolve(lang) {
+  if (typeof lang !== 'string') return 'en';
+  const l = lang.toLowerCase();
+  if (PACKS[l]) return l;
+  const base = l.split('-')[0];
+  return PACKS[base] ? base : 'en';
+}
+
+const cache = new Map();
+function wordingFor(lang) {
+  const code = resolve(lang);
+  if (!cache.has(code)) {
+    const P = PACKS[code];
+    cache.set(code, Object.freeze({ code, name: P.name, CONSENT: P.CONSENT, SIGN: P.SIGN, CONDITION: P.CONDITION, COSIGN: P.COSIGN, ...hashesFor(P) }));
+  }
+  return cache.get(code);
+}
+
+const { consentHash, typedConfirmHash, conditionHash, cosignHash } = wordingFor('en');
+
+module.exports = { CONSENT, SIGN, CONDITION, COSIGN, consentHash, typedConfirmHash, conditionHash, cosignHash, LANGUAGES, PACKS, resolve, wordingFor };

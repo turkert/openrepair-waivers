@@ -58,12 +58,17 @@
         method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
       });
     } catch (e) {
-      return { ok: false, status: 0, data: { error: 'No connection. Check the internet connection and try again.' } };
+      return { ok: false, status: 0, data: { error: T('no_connection', 'No connection. Check the internet connection and try again.') } };
     }
     let data = null;
-    try { data = await res.json(); } catch (e) { data = { error: 'Something went wrong. Please ask a member of staff.' } ; }
+    try { data = await res.json(); } catch (e) { data = { error: T('went_wrong', 'Something went wrong. Please ask a member of staff.') }; }
     return { ok: res.ok, status: res.status, data };
   }
+
+  // Sign page text in the language of the document (phase 4). Before the page has loaded, and for a
+  // key the server did not send, the English text given here is used.
+  const T = (key, english) => (state && state.wording && state.wording[key]) || english;
+  const fillIn = (text, values) => Object.keys(values).reduce((t, k) => t.split('{{' + k + '}}').join(String(values[k])), text);
 
   function show(...nodes) { main.replaceChildren(...nodes); window.scrollTo(0, 0); }
 
@@ -90,7 +95,7 @@
   function showGone(message) {
     try { sessionStorage.removeItem(KEY); } catch (e) { /* private mode */ }
     footer.textContent = '';
-    show(el('h1', { text: 'This link cannot be used' }), el('p', { text: message }));
+    show(el('h1', { text: T('gone_title', 'This link cannot be used') }), el('p', { text: message }));
     backToKiosk(20000);
   }
 
@@ -101,6 +106,8 @@
     visit = state.visit;
     try { sessionStorage.setItem(KEY, visit); } catch (e) { /* private mode */ }
     footer.textContent = state.footer;
+    if (state.language) document.documentElement.lang = state.language;
+    document.title = T('page_title', 'Sign your document');
     if (state.stage === 'consent') renderConsent(); else renderDocument();
   }
 
@@ -115,7 +122,7 @@
       err,
       el('div', { class: 'buttons' },
         el('button', { type: 'button', text: c.continue_button, onclick: async () => {
-          if (!box.checked) { err.textContent = 'Please tick the box to agree before you continue.'; box.focus(); return; }
+          if (!box.checked) { err.textContent = T('agree_missing', 'Please tick the box to agree before you continue.'); box.focus(); return; }
           const r = await api('POST', '/events', { type: 'consent.accepted', agree: true });
           if (!r.ok) { if (r.status === 410) return showGone(r.data.error); err.textContent = r.data.error; return; }
           state = r.data;
@@ -163,13 +170,13 @@
       const p = point(e); const last = current[current.length - 1];
       if (p[0] !== last[0] || p[1] !== last[1]) { current.push(p); redraw(); }
     });
-    const end = () => { if (current) { current = null; live.textContent = 'Signature added'; } };
+    const end = () => { if (current) { current = null; live.textContent = w.signature_added || 'Signature added'; } };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
     window.addEventListener('resize', () => { if (!strokes.length) size(); });
     return {
       node: el('div', {}, el('p', { text: w.pad_label }), canvas, live),
-      clear() { strokes.length = 0; t0 = null; redraw(); live.textContent = 'Signature cleared'; },
+      clear() { strokes.length = 0; t0 = null; redraw(); live.textContent = w.signature_cleared || 'Signature cleared'; },
       size,
       value() { return { method: 'drawn', width: canvas.width, height: canvas.height, strokes: strokes.map((s) => s.slice()) }; },
       empty() { return !strokes.length; },
@@ -220,7 +227,7 @@
       typedText.addEventListener('input', () => { typedPreview.textContent = typedText.value; });
       const typedBox = el('input', { type: 'checkbox', id: id + '-typed-ok' });
       const typedArea = el('div', { hidden: true },
-        el('label', { for: id + '-mark', text: 'Signature, typed' }), typedText, typedPreview,
+        el('label', { for: id + '-mark', text: w.other_typed_mark_label || 'Signature, typed' }), typedText, typedPreview,
         el('label', { class: 'check', for: id + '-typed-ok' }, typedBox, el('span', { text: w.typed_confirm })));
       let method = 'drawn';
       const drawnArea = el('div', {}, pad.node, el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'secondary', text: w.clear_button, onclick: () => pad.clear() })));
@@ -326,7 +333,7 @@
         fieldBlocks[b.id] = b;
         input.addEventListener('input', refresh);
         input.addEventListener('change', refresh);
-        parts.push(el('div', { class: 'field' }, el('label', { for: id, text: b.label + (b.required ? '' : ' (optional)') }), input));
+        parts.push(el('div', { class: 'field' }, el('label', { for: id, text: b.label + (b.required ? '' : ' ' + (w.optional || '(optional)')) }), input));
       } else if (b.type === 'clause') {
         const item = el('li', { class: 'check clause' + (marks[b.id] ? ' marked' : '') });
         const num = el('span', { class: 'num' });
@@ -347,7 +354,7 @@
         } else if (b.ack === 'initials') {
           const id = 'i-' + b.id;
           const input = el('input', { id, maxlength: 6, autocomplete: 'off', value: marks[b.id] || '', disabled: !!marks[b.id] });
-          const add = el('button', { type: 'button', class: 'secondary', text: 'Add initials', disabled: !!marks[b.id], onclick: async () => {
+          const add = el('button', { type: 'button', class: 'secondary', text: w.add_initials || 'Add initials', disabled: !!marks[b.id], onclick: async () => {
             const at = new Date().toISOString();
             const r = await api('POST', '/events', { type: 'clause.marked', clause: b.id, initials: input.value });
             if (noConnection(r) && canGoOffline() && /^\p{L}[\p{L}\p{M}. '-]{0,5}$/u.test(input.value.trim())) {
@@ -374,8 +381,8 @@
         it.node.hidden = !it.shown;
         if (it.num) {
           const k = clauses.indexOf(it) + 1;
-          it.num.textContent = k ? 'Point ' + k + ' of ' + clauses.length + (it.b.required ? '' : ' (optional)') + '. ' : '';
-          it.boxLabel.textContent = 'Point ' + k;
+          it.num.textContent = k ? fillIn(w.point_of || 'Point {{n}} of {{count}}', { n: k, count: clauses.length }) + (it.b.required ? '' : ' ' + (w.optional || '(optional)')) + '. ' : '';
+          it.boxLabel.textContent = fillIn(w.point || 'Point {{n}}', { n: k });
         }
       }
     }
@@ -390,7 +397,7 @@
     typedText.addEventListener('input', () => { typedPreview.textContent = typedText.value; });
     const typedBox = el('input', { type: 'checkbox', id: 'typed-ok' });
     const typedArea = el('div', { hidden: true },
-      el('label', { for: 'typed-mark', text: 'Your signature, typed' }), typedText, typedPreview,
+      el('label', { for: 'typed-mark', text: w.typed_mark_label || 'Your signature, typed' }), typedText, typedPreview,
       el('label', { class: 'check', for: 'typed-ok' }, typedBox, el('span', { text: w.typed_confirm })));
     let method = 'drawn';
     const drawnArea = el('div', {}, pad.node, el('div', { class: 'buttons' }, el('button', { type: 'button', class: 'secondary', text: w.clear_button, onclick: () => pad.clear() })));
@@ -422,10 +429,10 @@
         // Required points not marked yet are checked here the same way the app checks them.
         const missing = d.blocks.filter((b) => b.type === 'clause' && b.required && b.ack !== 'none' && !marks[b.id] && shownNow(b));
         if (missing.length) { err.textContent = w.clause_not_marked; return; }
-        if (!nameInput.value.trim() && sigBlock && sigBlock.typed_name_required) { err.textContent = 'Your full name is missing'; nameInput.focus(); return; }
+        if (!nameInput.value.trim() && sigBlock && sigBlock.typed_name_required) { err.textContent = w.name_missing || 'Your full name is missing'; nameInput.focus(); return; }
         try {
           keepOffline({ ...payload, sync_id: newSyncId(), version_hash: d.version_hash, consent_at: offline.consent_at || new Date().toISOString(), marks: Object.values(offline.marks), signed_at: new Date().toISOString() });
-        } catch (e) { err.textContent = 'This tablet could not keep the signing. Please ask a member of staff.'; return; }
+        } catch (e) { err.textContent = w.keep_failed || 'This tablet could not keep the signing. Please ask a member of staff.'; return; }
         return renderOfflineDone();
       }
       if (!r.ok) { if (r.status === 410) return showGone(r.data.error); err.textContent = r.data.error; return; }
@@ -433,7 +440,7 @@
     } });
 
     parts.push(
-      el('h2', { text: sigBlock ? sigBlock.label : 'Signature' }),
+      el('h2', { text: sigBlock ? sigBlock.label : (w.signature_heading || 'Signature') }),
       el('div', { class: 'field' }, el('label', { for: 'typed-name', text: w.typed_name_label }), nameInput),
       drawnArea, typedArea,
       state.allow_typed ? el('div', { class: 'buttons' }, toggle) : null,
@@ -450,9 +457,9 @@
   function renderOfflineDone() {
     try { sessionStorage.removeItem(KEY); } catch (e) { /* private mode */ }
     show(
-      el('h1', { text: 'Thank you, you have signed' }),
-      el('p', { text: 'This tablet has no internet connection right now, so your signed document is kept on it and will be sent to the shop as soon as the connection is back.' }),
-      el('p', { class: 'muted', text: 'Ask a member of staff if you would like your copy.' }),
+      el('h1', { text: T('offline_title', 'Thank you, you have signed') }),
+      el('p', { text: T('offline_body', 'This tablet has no internet connection right now, so your signed document is kept on it and will be sent to the shop as soon as the connection is back.') }),
+      el('p', { class: 'muted', text: T('offline_copy', 'Ask a member of staff if you would like your copy.') }),
     );
     backToKiosk(20000);
   }
@@ -465,7 +472,7 @@
       el('h1', { text: w.title }),
       el('p', { text: w.body }),
       el('p', { class: 'code', text: done.verify_code }),
-      el('p', { class: 'hash' }, 'Record hash: ', done.record_hash),
+      el('p', { class: 'hash' }, T('record_hash_label', 'Record hash') + ': ', done.record_hash),
       // The customer's copy as a PDF, from the same link until it expires. Never on a shop tablet.
       done.copy_until && !onKiosk ? el('p', { class: 'buttons' }, el('a', { class: 'button', href: `/api/sign/${encodeURIComponent(token)}/pdf`, download: `signed-copy-${done.verify_code}.pdf`, text: w.download })) : null,
       el('p', { class: 'muted', text: onKiosk ? w.copy_kiosk : w.copy }),
@@ -474,7 +481,7 @@
       done.kiosk || onKiosk ? el('p', { text: w.kiosk }) : null,
     ].filter(Boolean));
     if (backToKiosk(20000)) return;
-    if (done.kiosk) setTimeout(() => { footer.textContent = ''; show(el('p', { text: 'Thank you.' })); }, 20000);
+    if (done.kiosk) setTimeout(() => { footer.textContent = ''; show(el('p', { text: T('thank_you', 'Thank you.') })); }, 20000);
   }
 
   load();

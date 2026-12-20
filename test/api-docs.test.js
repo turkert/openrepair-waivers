@@ -16,7 +16,7 @@ test('every API route is in docs/API.md, and every row there is a route', () => 
 });
 
 test('public text: no em or en dash, no emoji, no legal validity claim, in README, docs, public/ and templates', () => {
-  const files = ['README.md', 'CHANGELOG.md', 'src/starter-templates.js', 'src/sign-wording.js']
+  const files = ['README.md', 'CHANGELOG.md', 'src/starter-templates.js', 'src/sign-wording.js', 'src/sign-languages.js']
     .concat(fs.readdirSync(path.join(ROOT, 'docs')).map((f) => `docs/${f}`))
     .concat(fs.readdirSync(path.join(ROOT, 'public')).filter((f) => /\.(html|js|css)$/.test(f)).map((f) => `public/${f}`));
   for (const f of files) {

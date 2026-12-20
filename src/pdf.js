@@ -20,7 +20,7 @@
 'use strict';
 const { canonical, sha256 } = require('./canonical');
 const { HIGH, WIDTHS } = require('./pdf-fonts');
-const { CONDITION } = require('./sign-wording');
+const { wordingFor } = require('./sign-wording');
 
 const PAGE_W = 595;
 const PAGE_H = 842;
@@ -345,6 +345,8 @@ function signedCopy({ body, hash }, { events = [], voided = null } = {}) {
   // the shop keeps the image files, and each one can be checked against its hash.
   if (r.condition) {
     const c = r.condition;
+    // In the language the customer saw it in (phase 4). English when the record has no language.
+    const CONDITION = wordingFor(r.language).CONDITION;
     L.heading(CONDITION.title);
     L.pair(CONDITION.power_label, shown(c.power_on_label));
     if (c.damage && c.damage.length) {
@@ -361,6 +363,7 @@ function signedCopy({ body, hash }, { events = [], voided = null } = {}) {
   }
 
   L.heading('Details of this signing');
+  if (r.language) L.pair('Sign page language', `${wordingFor(r.language).name} (${r.language})`);
   L.pair('Customer', shown(r.signer && r.signer.name));
   if (r.signer && r.signer.phone) L.pair('Phone', r.signer.phone);
   if (r.signer && r.signer.email) L.pair('Email', r.signer.email);

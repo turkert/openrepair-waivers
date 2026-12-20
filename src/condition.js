@@ -92,13 +92,14 @@ function forStaff(s) {
 
 // The section as shown to the customer and sealed into the record. photoUrl(id) gives the address
 // a photo is shown at, or null when it is for the record.
-function section(s, photoUrl = null) {
+// L: the sign page wording of the signing (src/sign-wording.js wordingFor), English by default.
+function section(s, photoUrl = null, L = W) {
   if (!has(s)) return null;
-  const C = W.CONDITION;
+  const C = L.CONDITION;
   const c = stored(s) || { power_on: 'not_tested', damage: [], untested: [], notes: null };
   const photos = photosOf(s.id);
   const out = {
-    wording_version: C.version, wording_hash: W.conditionHash(),
+    wording_version: C.version, wording_hash: L.conditionHash(),
     power_on: c.power_on, power_on_label: C.power[c.power_on],
     damage: c.damage.map((d) => ({ area: d.area, label: C.areas[d.area], note: d.note })),
     untested: c.untested.map((f) => ({ id: f, label: C.functions[f] })),
