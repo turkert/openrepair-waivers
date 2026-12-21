@@ -12,7 +12,7 @@ The customer sign page speaks the language of the template being signed. Set the
 | de | Deutsch |
 | pt | Português (written for Brazil) |
 
-A template code with a region uses its first part, so `pt-BR` and `pt-PT` get Portuguese and `fr-CA` gets French. A template in any other language, for example `tr`, gets the English sign page until its wording is added. Only languages whose letters the PDF fonts can draw are listed today. Other scripts need a bundled font for the PDF copy, and we're working on it.
+A template code with a region uses its first part, so `pt-BR` and `pt-PT` get Portuguese and `fr-CA` gets French. A template in any other language, for example `tr`, gets the English sign page until its wording is added. The PDF copy can now draw Latin letters with every accent, Greek and Cyrillic (see `docs/PDF.md`), so a Turkish, Polish or Russian template prints correctly in the copy even while its sign page is in English. More sign page languages are something we're working on.
 
 ## The translated wording is a starting point
 

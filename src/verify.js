@@ -212,6 +212,9 @@ async function checkPdf(input, bytes, ip) {
   const s = get('SELECT * FROM signings WHERE id = ?', r.signing_id);
   const copies = [SG.copyFor(r, { ...s, status: 'completed' })];
   if (s.status === 'voided') copies.push(SG.copyFor(r, s));
+  // Copies drawn before the bundled font came in (0.1.0 and the first phase 4 builds) used the
+  // standard fonts for every letter. They are still copies this shop gave out, so they still match.
+  for (const c of [...copies]) if (c.fonts === 'bundled') copies.push(SG.copyFor(r, { ...s, status: c === copies[0] ? 'completed' : s.status }, { fonts: 'standard' }));
   let result;
   if (copies.some((c) => sha256Bytes(c.bytes) === fileHash)) result = 'match';
   else {

@@ -1,6 +1,6 @@
 // PDF writer for the signed copy and the audit report (MVP item 10). No library: the file is built
 // by hand from the PDF 1.7 rules, with the standard fonts every PDF reader has (Helvetica,
-// Helvetica-Bold, Times-Italic and Courier), so no font file ships with the app.
+// Helvetica-Bold, Times-Italic and Courier) whenever the text fits them.
 //
 // The same input always gives the same bytes, on Node.js and on Cloudflare: no clock, no random
 // value and no compression. The creation date is the signing time, and the file id comes from the
@@ -12,14 +12,20 @@
 // sealed. The sealed record itself is attached inside the file as record.json, byte for byte the
 // stored record, so anyone can check that its SHA-256 equals the record hash printed on the page.
 //
-// Known gap: the standard fonts cover Western European letters only (WinAnsiEncoding). Any other
-// character is printed as a question mark and the copy says so. The attached record always holds
-// the exact text. A bundled open font for every script is planned.
+// Other letters (phase 4): the standard fonts cover Western European letters only (WinAnsiEncoding).
+// When a record or report holds any other letter (for example Turkish, Polish, Czech, Vietnamese,
+// Greek or Cyrillic), the whole file is drawn again with the bundled open font, DejaVu Sans (see
+// src/pdf-font-data.js and fonts/LICENSE-DejaVu.txt), cut down to the glyphs that file uses and
+// embedded in it. A typed signature is then drawn slanted. Letters the bundled font does not have
+// either (for example Chinese, Japanese, Korean, Arabic or Hebrew) are printed plainly or as a
+// question mark and the copy says so. The attached record always holds the exact text.
 //
 // No parts supplier is named in any PDF. test/supplier.test.js and test/pdf.test.js check that.
 'use strict';
 const { canonical, sha256 } = require('./canonical');
 const { HIGH, WIDTHS } = require('./pdf-fonts');
+const TTF = require('./ttf');
+const FONT_DATA = require('./pdf-font-data');
 const { wordingFor } = require('./sign-wording');
 
 const PAGE_W = 595;
@@ -42,21 +48,25 @@ for (let c = 0xa0; c <= 0xff; c++) TO_WIN.set(c, c);
 // Letters with no accent free form under Unicode decomposition.
 const PLAIN = Object.freeze({ '\u0131': 'i', '\u0141': 'L', '\u0142': 'l', '\u0110': 'D', '\u0111': 'd', '\u0127': 'h', '\u0126': 'H' });
 
-function winBytes(text, stats) {
+// Text to font units: look(cp) gives the unit for a code point, or undefined when the font has no
+// such letter. Letters outside the font are counted in stats.missing and shown without their accent
+// marks when that letter exists, else as '?'.
+function toUnits(text, look, stats) {
   const out = [];
   for (const ch of String(text).normalize('NFC')) {
     const cp = ch.codePointAt(0);
     if (cp === 9 || cp === 10 || cp === 13) { out.push(32); continue; }
-    const b = TO_WIN.get(cp);
+    const b = look(cp);
     if (b !== undefined) { out.push(b); continue; }
     if (stats) stats.missing++;
-    // Outside the font: the letter without its accent marks when that letter exists, else '?'.
     const base = (PLAIN[ch] || ch.normalize('NFD').replace(/\p{M}+/gu, '')).normalize('NFC');
-    const bb = [...base].map((x) => TO_WIN.get(x.codePointAt(0)));
+    const bb = [...base].map((x) => look(x.codePointAt(0)));
     if (base && base !== ch && bb.every((x) => x !== undefined)) out.push(...bb); else out.push(63);
   }
   return out;
 }
+const winLook = (cp) => TO_WIN.get(cp);
+const winBytes = (text, stats) => toUnits(text, winLook, stats);
 
 function widthOf(bytes, font, size) {
   if (font === 'Courier') return bytes.length * 600 * size / 1000;
@@ -86,7 +96,8 @@ function num(n) {
 }
 
 // Split text into lines that fit width. A word longer than a line is split by characters.
-function wrap(bytes, font, size, width) {
+function wrap(bytes, font, size, width, fs = STANDARD) {
+  const widthOf = (u, f, z) => fs.width(u, f, z);
   const lines = [];
   let line = [];
   const words = [];
@@ -112,9 +123,122 @@ function wrap(bytes, font, size, width) {
   return lines;
 }
 
+// ---------- font sets
+//
+// A font set turns text into units, measures them and writes them into a page. The page code asks
+// for fonts by their standard names (Helvetica, Helvetica-Bold, Times-Italic, Courier).
+
+// The standard fonts: units are WinAnsiEncoding bytes.
+const STANDARD = Object.freeze({
+  kind: 'standard',
+  encode: (text, font, stats) => winBytes(text, stats),
+  width: widthOf,
+  show(units, font, size, x, y, colour) {
+    return `${colour || '0 g'} BT /${FONT_KEY[font]} ${num(size)} Tf ${num(x)} ${num(y)} Td ${literal(units)} Tj ET`;
+  },
+  resources(add) {
+    const refs = Object.entries(FONTS).map(([key, name]) => [key, add(`<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`)]);
+    return refs.map(([k, r]) => `/${k} ${r} 0 R`).join(' ');
+  },
+});
+
+// The bundled open font, read once.
+let bundled = null;
+function bundledFonts() {
+  if (!bundled) {
+    const read = (b64) => { const b = Buffer.from(b64, 'base64'); return new Uint8Array(b.buffer, b.byteOffset, b.length); };
+    bundled = { regular: { name: 'DejaVuSans', ...TTF.parse(read(FONT_DATA.regular)) }, bold: { name: 'DejaVuSans-Bold', ...TTF.parse(read(FONT_DATA.bold)) } };
+  }
+  return bundled;
+}
+
+// Slant of the typed signature when it is drawn with the bundled font (about 12 degrees).
+const SLANT = 0.21;
+
+// The bundled font: units are Unicode code points, written as glyph numbers. Courier stays the
+// standard one, since it only ever prints hashes and codes. One set per file: it remembers which
+// glyphs the file uses, so the embedded font holds only those.
+function bundledSet() {
+  const B = bundledFonts();
+  const which = (font) => (font === 'Helvetica-Bold' ? 'bold' : 'regular');
+  const used = { regular: new Map(), bold: new Map() };
+  return {
+    kind: 'bundled',
+    encode(text, font, stats) {
+      if (font === 'Courier') return winBytes(text, stats);
+      const f = B[which(font)];
+      return toUnits(text, (cp) => (f.cmap.has(cp) ? cp : undefined), stats);
+    },
+    width(units, font, size) {
+      if (font === 'Courier') return widthOf(units, font, size);
+      const f = B[which(font)];
+      let w = 0;
+      for (const cp of units) w += f.widths[f.cmap.get(cp) || 0];
+      return w * size / 1000;
+    },
+    show(units, font, size, x, y, colour) {
+      if (font === 'Courier') return STANDARD.show(units, font, size, x, y, colour);
+      const k = which(font);
+      const f = B[k];
+      let hex = '';
+      for (const cp of units) {
+        const g = f.cmap.get(cp) || 0;
+        const had = used[k].get(g);
+        if (had === undefined || cp < had) used[k].set(g, cp);
+        hex += g.toString(16).padStart(4, '0').toUpperCase();
+      }
+      const key = k === 'bold' ? 'F2' : 'F1';
+      const pos = font === 'Times-Italic' ? `1 0 ${SLANT} 1 ${num(x)} ${num(y)} Tm` : `${num(x)} ${num(y)} Td`;
+      return `${colour || '0 g'} BT /${key} ${num(size)} Tf ${pos} <${hex}> Tj ET`;
+    },
+    resources(add) {
+      const parts = [];
+      for (const [k, key] of [['regular', 'F1'], ['bold', 'F2']]) {
+        if (!used[k].size) continue;
+        parts.push(`/${key} ${embedFont(add, B[k], used[k])} 0 R`);
+      }
+      parts.push(`/F4 ${add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>')} 0 R`);
+      return parts.join(' ');
+    },
+  };
+}
+
+// UTF-16BE hex of one code point, for the ToUnicode map.
+function utf16hex(cp) {
+  const s = String.fromCodePoint(cp);
+  let h = '';
+  for (let i = 0; i < s.length; i++) h += s.charCodeAt(i).toString(16).padStart(4, '0').toUpperCase();
+  return h;
+}
+
+// Embeds the glyphs one file uses as a Type 0 font with Identity-H encoding (PDF 1.7, 9.7), and a
+// ToUnicode map so the text can be searched and copied. used: glyph number to code point.
+function embedFont(add, f, used) {
+  const gids = [...used.keys()].sort((a, b) => a - b);
+  const file = TTF.subset(f, gids);
+  // The six letter subset tag (PDF 1.7, 9.6.4), taken from the glyphs used so it is always the same.
+  const tag = sha256(`${f.name}:${gids.join(',')}`).slice(0, 6).split('').map((c) => String.fromCharCode(65 + (parseInt(c, 16) % 26))).join('');
+  const name = `${tag}+${f.name}`;
+  const fileRef = add({ dict: `/Length1 ${file.length}`, stream: file });
+  const descRef = add(`<< /Type /FontDescriptor /FontName /${name} /Flags 32 /FontBBox [${f.bbox.join(' ')}] /ItalicAngle 0 /Ascent ${f.ascent} /Descent ${f.descent} /CapHeight ${f.capHeight} /StemV 80 /FontFile2 ${fileRef} 0 R >>`);
+  const w = gids.map((g) => `${g} [${f.widths[g]}]`).join(' ');
+  const cidRef = add(`<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${descRef} 0 R /DW 1000 /W [${w}] /CIDToGIDMap /Identity >>`);
+  const lines = ['/CIDInit /ProcSet findresource begin', '12 dict begin', 'begincmap', '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def', '/CMapName /Adobe-Identity-UCS def', '/CMapType 2 def', '1 begincodespacerange', '<0000> <FFFF>', 'endcodespacerange'];
+  for (let i = 0; i < gids.length; i += 100) {
+    const part = gids.slice(i, i + 100);
+    lines.push(`${part.length} beginbfchar`);
+    for (const g of part) lines.push(`<${g.toString(16).padStart(4, '0').toUpperCase()}> <${utf16hex(used.get(g))}>`);
+    lines.push('endbfchar');
+  }
+  lines.push('endcmap', 'CMapName currentdict /CMap defineresource pop', 'end', 'end');
+  const uniRef = add({ dict: '', stream: new TextEncoder().encode(lines.join('\n')) });
+  return add(`<< /Type /Font /Subtype /Type0 /BaseFont /${name} /Encoding /Identity-H /DescendantFonts [${cidRef} 0 R] /ToUnicode ${uniRef} 0 R >>`);
+}
+
 // Lays out text on A4 pages, top to bottom, and starts a new page when one is full.
 class Layout {
-  constructor() {
+  constructor(fs = STANDARD) {
+    this.fs = fs;
     this.pages = [];
     this.stats = { missing: 0 };
     this.newPage();
@@ -132,8 +256,8 @@ class Layout {
 
   text(text, { font = 'Helvetica', size = 10, indent = 0, lead, colour, first } = {}) {
     const lh = lead || Math.round(size * 1.4 * 10) / 10;
-    const bytes = winBytes(text, this.stats);
-    const lines = wrap(bytes, font, size, TEXT_W - indent - (first ? first.width : 0));
+    const bytes = this.fs.encode(text, font, this.stats);
+    const lines = wrap(bytes, font, size, TEXT_W - indent - (first ? first.width : 0), this.fs);
     lines.forEach((ln, i) => {
       this.need(lh);
       this.y -= lh;
@@ -144,9 +268,12 @@ class Layout {
   }
 
   put(text, { font = 'Helvetica', size = 10, x = MARGIN, y = this.y, colour, raw = false } = {}) {
-    const bytes = raw ? text : winBytes(text, this.stats);
-    this.ops.push(`${colour || '0 g'} BT /${FONT_KEY[font]} ${num(size)} Tf ${num(x)} ${num(y + 2)} Td ${literal(bytes)} Tj ET`);
+    const bytes = raw ? text : this.fs.encode(text, font, this.stats);
+    this.ops.push(this.fs.show(bytes, font, size, x, y + 2, colour));
   }
+
+  // The width of a label, for pair() and the like.
+  widthOf(text, font, size) { return this.fs.width(this.fs.encode(text, font), font, size); }
 
   rule() {
     this.need(10);
@@ -159,7 +286,7 @@ class Layout {
 
   pair(label, value) {
     const lab = `${label}: `;
-    this.text(value, { first: { text: lab, font: 'Helvetica-Bold', width: widthOf(winBytes(lab), 'Helvetica-Bold', 10) } });
+    this.text(value, { first: { text: lab, font: 'Helvetica-Bold', width: this.widthOf(lab, 'Helvetica-Bold', 10) } });
   }
 
   // The signature mark in a box: strokes scaled to fit, or the typed name in Times Italic.
@@ -183,9 +310,9 @@ class Layout {
       }
       this.ops.push(parts.join(' '));
     } else if (sig && sig.method === 'typed') {
-      const bytes = winBytes(sig.text, this.stats);
+      const bytes = this.fs.encode(sig.text, 'Times-Italic', this.stats);
       let size = 24;
-      while (size > 8 && widthOf(bytes, 'Times-Italic', size) > boxW - 16) size -= 1;
+      while (size > 8 && this.fs.width(bytes, 'Times-Italic', size) > boxW - 16) size -= 1;
       this.put(bytes, { font: 'Times-Italic', size, x: x0 + 8, y: y0 + boxH / 2 - size / 3, raw: true });
     }
     this.y = y0 - 2;
@@ -236,19 +363,29 @@ function build(layout, { title, date, id, attachments = [], footer }) {
   const add = (o) => { objects.push(o); return objects.length; };
   const catalogRef = add(null);
   const pagesRef = add(null);
-  const fontRefs = {};
-  for (const [key, name] of Object.entries(FONTS)) fontRefs[key] = add(`<< /Type /Font /Subtype /Type1 /BaseFont /${name} /Encoding /WinAnsiEncoding >>`);
-  const fontDict = Object.entries(fontRefs).map(([k, r]) => `/${k} ${r} 0 R`).join(' ');
+  const fs = layout.fs;
   const total = layout.pages.length;
-  const pageRefs = [];
-  layout.pages.forEach((ops, i) => {
+  // The page contents first, so the font set knows every glyph the file uses; the font objects
+  // follow them. The standard fonts keep their place before the pages, as in files from 0.1.0.
+  const fontDict = fs.kind === 'standard' ? fs.resources(add) : null;
+  const contents = layout.pages.map((ops, i) => {
+    const pageNo = `Page ${i + 1} of ${total}`;
     const foot = [
-      `${GREY} BT /F1 8 Tf ${num(MARGIN)} 36 Td ${asciiLiteral(footer)} Tj ET`,
-      `${GREY} BT /F1 8 Tf ${num(PAGE_W - MARGIN - widthOf(winBytes(`Page ${i + 1} of ${total}`), 'Helvetica', 8))} 36 Td ${asciiLiteral(`Page ${i + 1} of ${total}`)} Tj ET`,
+      fs.show(fs.encode(footer, 'Helvetica'), 'Helvetica', 8, MARGIN, 36, GREY),
+      fs.show(fs.encode(pageNo, 'Helvetica'), 'Helvetica', 8, PAGE_W - MARGIN - fs.width(fs.encode(pageNo, 'Helvetica'), 'Helvetica', 8), 36, GREY),
     ];
-    const content = enc.encode([...ops, ...foot].join('\n'));
+    return enc.encode([...ops, ...foot].join('\n'));
+  });
+  const pageRefs = [];
+  const pending = [];
+  for (const content of contents) {
     const cRef = add({ dict: '', stream: content });
-    pageRefs.push(add(`<< /Type /Page /Parent ${pagesRef} 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << ${fontDict} >> >> /Contents ${cRef} 0 R >>`));
+    pageRefs.push(add(null));
+    pending.push(cRef);
+  }
+  const fonts = fontDict || fs.resources(add);
+  pageRefs.forEach((ref, i) => {
+    objects[ref - 1] = `<< /Type /Page /Parent ${pagesRef} 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << ${fonts} >> >> /Contents ${pending[i]} 0 R >>`;
   });
   objects[pagesRef - 1] = `<< /Type /Pages /Kids [${pageRefs.map((r) => `${r} 0 R`).join(' ')}] /Count ${pageRefs.length} >>`;
   const specs = attachments.map((a) => {
@@ -282,10 +419,25 @@ const eventName = (type) => EVENT_NAMES[type] || type;
 // The signed copy. rec is the stored record row: { body (canonical JSON text), hash, verify_code }.
 // events are this signing's audit events; only those up to record.sealed are printed, so the
 // copy is the same whenever it is downloaded. voided: { at, reason } when staff voided it.
-function signedCopy({ body, hash }, { events = [], voided = null } = {}) {
+// fonts: 'auto' (the default) draws with the standard fonts when every letter fits them and with
+// the bundled font otherwise; 'standard' always uses the standard fonts, as copies made before
+// the bundled font came in (the verify page still accepts those).
+function signedCopy(row, opts = {}) {
+  return twoPass((fs) => drawCopy(row, opts, fs), opts.fonts);
+}
+
+// Draws with the standard fonts first; when a letter does not fit them, draws again with the
+// bundled font.
+function twoPass(draw, fonts = 'auto') {
+  const first = draw(STANDARD);
+  if (!first.missing || fonts === 'standard') return { ...first, fonts: 'standard' };
+  return { ...draw(bundledSet()), fonts: 'bundled' };
+}
+
+function drawCopy({ body, hash }, { events = [], voided = null } = {}, fs = STANDARD) {
   const r = JSON.parse(body);
   if (sha256(body) !== hash) throw new Error('The record does not match its hash');
-  const L = new Layout();
+  const L = new Layout(fs);
   const shop = shown(r.shop && r.shop.name);
   L.text(shop, { font: 'Helvetica-Bold', size: 11 });
   L.text('Signed copy', { size: 9, colour: GREY });
@@ -428,13 +580,17 @@ const reportEvents = (events) => events.map((e) => ({ seq: e.seq, type: e.type, 
 
 // The audit report: every event of one signing in order, with its own hash. made: { at, chain }
 // says when the report was made and what the chain check found at that moment.
-function auditReport({ hash, verify_code: code, body }, events, { made, shopName, names = {} } = {}) {
+function auditReport(row, events, opts = {}) {
+  return twoPass((fs) => drawReport(row, events, opts, fs), opts.fonts);
+}
+
+function drawReport({ hash, verify_code: code, body }, events, { made, shopName, names = {} } = {}, fs = STANDARD) {
   const r = body ? JSON.parse(body) : {};
   const list = reportEvents(events);
   const report = { format: 'openrepair-waivers-audit-report', format_version: 1, record_hash: hash, events: list };
   const reportJson = canonical(report);
   const reportHash = sha256(reportJson);
-  const L = new Layout();
+  const L = new Layout(fs);
   const shop = shown(shopName || (r.shop && r.shop.name));
   L.text(shop, { font: 'Helvetica-Bold', size: 11 });
   L.text('Audit report', { size: 9, colour: GREY });
@@ -470,7 +626,8 @@ function auditReport({ hash, verify_code: code, body }, events, { made, shopName
       attachments: [{ name: 'events.json', bytes: new TextEncoder().encode(reportJson), mime: 'application/json', about: 'The events in this report. Its SHA-256 is the report hash.' }],
     }),
     report_hash: reportHash,
+    missing: L.stats.missing,
   };
 }
 
-module.exports = { signedCopy, auditReport, reportEvents, winBytes, wrap, widthOf, num, pdfDate, EVENT_NAMES };
+module.exports = { signedCopy, auditReport, reportEvents, winBytes, wrap, widthOf, num, pdfDate, EVENT_NAMES, STANDARD, bundledSet };

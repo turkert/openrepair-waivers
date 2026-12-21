@@ -135,15 +135,25 @@ test('a typed signature is set in Times Italic and named as typed', async () => 
   assert.match(Buffer.from(bytes).toString('latin1'), /\/F3 \d+ Tf [\d.]+ [\d.]+ Td \(Sam Carter\) Tj/);
 });
 
-test('letters outside the standard fonts are shown plainly, counted and explained; the record keeps them', async () => {
+test('letters outside every bundled font are shown plainly, counted and explained; the record keeps them', async () => {
+  // Turkish letters now come from the bundled font (test/pdf-font.test.js); Chinese does not.
   const name = 'Ayşe Yılmaz 李';
   const row = rowOf(fixedRecord({ typed_name: name, signer: { name, phone: null, email: null } }));
   const out = PDF.signedCopy(row);
-  assert.equal(out.missing, 6);
+  assert.equal(out.fonts, 'bundled');
+  // One letter, printed twice (the name and the customer line).
+  assert.equal(out.missing, 2);
   const doc = await open(out.bytes);
-  assert.ok(doc.text.includes('Ayse Yilmaz ?'));
-  assert.match(doc.text, /6 characters in this record cannot be shown/);
+  assert.ok(doc.text.includes('Ayşe Yılmaz ?'));
+  assert.match(doc.text, /2 characters in this record cannot be shown/);
   assert.ok(doc.files['record.json'].toString('utf8').includes(name));
+  // The standard fonts only, as copies were drawn before the bundled font: six letters plain.
+  const old = PDF.signedCopy(row, { fonts: 'standard' });
+  assert.equal(old.fonts, 'standard');
+  assert.equal(old.missing, 6);
+  const oldDoc = await open(old.bytes);
+  assert.ok(oldDoc.text.includes('Ayse Yilmaz ?'));
+  assert.match(oldDoc.text, /6 characters in this record cannot be shown/);
   // A record that fits the fonts carries no such line.
   assert.doesNotMatch((await open(PDF.signedCopy(rowOf(fixedRecord())).bytes)).text, /cannot be shown/);
 });

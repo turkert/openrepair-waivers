@@ -2,7 +2,17 @@
 
 OpenRepair Waivers makes two PDF files for every signed document: the signed copy and the audit report. Neither is stored. Each one is drawn from the sealed record when someone downloads it, so a PDF never takes space in your database.
 
-The PDF writer is `src/pdf.js`. It uses no library and no outside service. Files use the standard PDF fonts every PDF reader has (Helvetica, Times and Courier), so no font file ships with the app.
+The PDF writer is `src/pdf.js`. It uses no library and no outside service. Files use the standard PDF fonts every PDF reader has (Helvetica, Times and Courier) whenever every letter fits them. When a record or report holds other letters, the file is drawn with an open font that ships with the app (see Letters in every language below).
+
+## Letters in every language
+
+The standard PDF fonts cover Western European letters only. When a signed copy or audit report holds any other letter, for example in a Turkish, Polish, Czech, Romanian, Vietnamese, Greek, Russian or Ukrainian name, shop name or template, the whole file is drawn with DejaVu Sans and DejaVu Sans Bold instead, and a typed signature is drawn slanted. The font is embedded in the file, cut down to the letters that file uses, so a copy stays small (most copies with such letters are under 100 KB) and opens the same in every PDF reader. The text can be searched and copied.
+
+The font covers Latin letters with all their accents (including Vietnamese), Greek and Cyrillic, common punctuation and currency signs such as ₺, € and ₽. It does not cover Chinese, Japanese, Korean, Arabic, Hebrew, Thai or the scripts of India yet. Those letters are printed as a question mark and the copy says how many characters were changed; the attached `record.json` always holds the exact text. We're working on it.
+
+Copies whose letters all fit the standard fonts are exactly the same files as before. Copies with other letters that were downloaded before this change were drawn with the standard fonts; the verify page still accepts them as copies the shop gave out.
+
+DejaVu fonts are free to use and share. Their license is in `fonts/LICENSE-DejaVu.txt` and inside each embedded font. The cut down font is built by `scripts/build-pdf-font.py` from the npm package `dejavu-fonts-ttf` 2.37.3 and stored in `src/pdf-font-data.js`, with the SHA-256 of the original and the cut down files. `src/ttf.js` reads it and cuts it down for each file.
 
 ## The signed copy
 
@@ -46,7 +56,7 @@ Staff find Download signed copy and Download audit report in the proof box of a 
 
 ## Known limits
 
-- The standard PDF fonts cover Western European letters only. A letter outside them is printed without its accent marks where that gives a known letter (for example s for ş), or as a question mark, and the copy says how many characters were changed. The attached `record.json` always holds the exact text. Bundling an openly licensed font that covers every script is something we're working on.
+- Letters outside the bundled font (for example Chinese, Japanese, Korean, Arabic or Hebrew) are printed without their accent marks where that gives a known letter, or as a question mark, and the copy says how many characters were changed. The attached `record.json` always holds the exact text. We're working on it.
 - The shop logo is not printed yet. We're working on it, together with shop branding.
 - Emailing the copy to the customer: see `docs/CONNECTORS.md`.
 - The copy shows that the document was not changed after it was signed. It is not a qualified or certified electronic signature. See `docs/AUDIT.md`.

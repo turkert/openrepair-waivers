@@ -20,12 +20,12 @@ No monthly fee, no per waiver fee, no limit on documents, devices or staff. You 
 | Returning customers | Set how long a signature counts per template: a number of days, a cut off date, or ask again on a new version. When a returning customer's email or phone is typed on New signing, staff see what is already on file and whether they should sign again. A Running out soon list shows signed documents that reach their time limit soon, with Sign again to start a new one |
 | Archive | Search by name, phone, email, device, serial, ticket number and date. Filter by document and status. Staff notes. Void with a reason |
 | Proof | Every step is written to an append only, hash chained audit trail. Each signed record is sealed with the exact template version shown. A public verify page lets anyone check a record or a PDF copy without seeing personal data |
-| PDF | Signed copy with the signature, the audit summary and a verify code, plus an audit report |
+| PDF | Signed copy with the signature, the audit summary and a verify code, plus an audit report. Names and text in Turkish, Polish, Czech, Vietnamese, Greek, Russian and other Latin, Greek and Cyrillic letters print correctly with a bundled open font |
 | Export | CSV export, one document as CSV with a column per field, signed copies of any date range as one ZIP archive with an index of hashes, and a full JSON export of everything, with a checker that re-hashes every record. Your data is yours |
 | Staff | Unlimited users with tech, manager and admin roles, login throttling, two-step sign in with any authenticator app (an admin can require it for everyone), single sign-on with your own identity provider (Google Workspace, Microsoft Entra ID, Okta and any OpenID Connect provider), API keys |
 | Connectors | Email with your own Resend key, text messages with your own Twilio account or SMS gateway, webhooks signed with HMAC and retried for about 45 hours, a REST API, an MCP server so you can run it from ChatGPT or Claude, and a note on the OpenRepairPOS ticket |
 
-We're working on it: SMTP email when self hosting, other signers signing by their own link, more languages with a bundled font for PDF copies, PDF labels in the customer's language, a website embed. See [docs/PRODUCT.md](docs/PRODUCT.md) for the full list.
+We're working on it: SMTP email when self hosting, other signers signing by their own link, more sign page languages, PDF copies in Chinese, Japanese, Korean, Arabic and Hebrew letters, PDF labels in the customer's language, a website embed. See [docs/PRODUCT.md](docs/PRODUCT.md) for the full list.
 
 ## Install
 
@@ -98,6 +98,8 @@ src/signings.js      signings, sealed records, offline sync
 src/templates.js     templates and versions; src/starter-templates.js holds the six starters
 src/audit.js         hash chained audit trail
 src/pdf.js           PDF writer, no library
+src/ttf.js           reads the bundled font and embeds only the letters a PDF uses
+fonts/               license of the bundled DejaVu Sans font (src/pdf-font-data.js, made by scripts/build-pdf-font.py)
 src/connectors.js    webhooks, email copies, OpenRepairPOS notes, with retries
 src/exports.js       CSV, per document CSV, ZIP of signed copies and full JSON export, and the export checker
 src/zip.js           Small ZIP writer for the archive export
@@ -111,4 +113,4 @@ No framework and no build step. Contributors and coding agents: read [AGENTS.md]
 
 ## License
 
-MIT. See [LICENSE](LICENSE). OpenRepair Waivers is an independent open source project and is not affiliated with any waiver or e-signature vendor.
+MIT. See [LICENSE](LICENSE). PDF copies embed DejaVu Sans, a free font under its own license, see [fonts/LICENSE-DejaVu.txt](fonts/LICENSE-DejaVu.txt). OpenRepair Waivers is an independent open source project and is not affiliated with any waiver or e-signature vendor.

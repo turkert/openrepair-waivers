@@ -147,7 +147,11 @@ test('language codes resolve to wording: exact, then the first part, else Englis
 });
 
 test('translated wording: plain text the PDF fonts can draw, no dashes, no emoji, no law and no supplier', () => {
-  const win = new Set([...Array.from({ length: 95 }, (_, i) => 32 + i), ...HIGH.filter(Boolean), ...Array.from({ length: 96 }, (_, i) => 0xa0 + i)]);
+  // The standard fonts, or the bundled font for other Latin, Greek and Cyrillic letters (docs/PDF.md).
+  const TTF = require('../src/ttf');
+  const DATA = require('../src/pdf-font-data');
+  const bundled = TTF.parse(new Uint8Array(Buffer.from(DATA.regular, 'base64'))).cmap;
+  const win = new Set([...Array.from({ length: 95 }, (_, i) => 32 + i), ...HIGH.filter(Boolean), ...Array.from({ length: 96 }, (_, i) => 0xa0 + i), ...bundled.keys()]);
   for (const P of Object.values(W.PACKS)) {
     for (const part of PARTS) {
       for (const t of strings(P[part])) {

@@ -615,9 +615,10 @@ function recordRow(id) {
 
 const pdfFile = (bytes, name) => ({ pdf: bytes, filename: name });
 
-function copyFor(r, s) {
+// fonts: see src/pdf.js signedCopy. The default picks the bundled font only when a letter needs it.
+function copyFor(r, s, { fonts } = {}) {
   const voided = s.status === 'voided' ? { at: s.voided_at, reason: s.void_reason } : null;
-  return PDF.signedCopy(r, { events: eventsOf(s.id), voided });
+  return PDF.signedCopy(r, { events: eventsOf(s.id), voided, fonts });
 }
 
 // GET /api/records/:id/pdf. The download is written to the audit trail.
