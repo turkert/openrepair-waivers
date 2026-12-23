@@ -4,6 +4,21 @@ All notable changes to this project are listed here. Dates are in UTC.
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.2.0 (2026-12-23)
+
+Sign in: two-step sign in and single sign-on. Signing: device condition with photos, other people signing, the sign page in five languages, conditional blocks and links by text message. Returning customers: waiver validity and a running out soon list. Copies: bulk exports, and PDFs in every Latin, Greek and Cyrillic letter.
+
+Upgrading from 0.1.0: the database is updated by itself on the first start (migrations 10 to 14). Signed records and their hashes are not changed. Make a full export in Settings, Export and health first.
+
+### Changed
+- The docs describe the parts links in plainer words.
+
+### Fixed
+- Outbound addresses: a private name with a trailing dot (such as localhost.) and the whole IPv6 link-local range are refused too.
+- The two-step sign in routes answer an API key with a clear message instead of a server error.
+
 ### Added
 - PDF copies and audit reports in every Latin, Greek and Cyrillic letter: when a record or report holds a letter the standard PDF fonts cannot show (for example Turkish ş, ğ, ı, Polish ł, Vietnamese ễ, Greek or Russian), the whole file is drawn with DejaVu Sans and DejaVu Sans Bold, embedded and cut down to the glyphs that file uses, with a ToUnicode map so the text can be searched and copied. A typed signature is drawn slanted. Files whose letters all fit the standard fonts keep their exact bytes. The verify page still accepts copies with such letters that were drawn with the standard fonts before this change. Letters the bundled font has not got (Chinese, Japanese, Korean, Arabic, Hebrew and others) are still counted and explained in the copy. New src/ttf.js (a small TrueType reader and glyph cutter, no library), src/pdf-font-data.js made by scripts/build-pdf-font.py from the npm package dejavu-fonts-ttf 2.37.3, and fonts/LICENSE-DejaVu.txt. No database migration. docs/PDF.md.
 - test/pdf-font.test.js: the font data matches the build hashes and the license is in the repo, the cut down font keeps glyph numbers, holds only the glyphs used and has valid checksums, standard copies are byte for byte unchanged, Turkish, Polish, Czech, Romanian, Vietnamese, Greek, Russian and Ukrainian text reads back exactly, the font objects, the slanted typed signature, letters outside the font, the audit report, and a Turkish signing end to end with the verify check on the new copy and on a copy drawn the old way.

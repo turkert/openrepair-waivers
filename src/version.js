@@ -1,2 +1,2 @@
 // The app version, shown in the staff app footer, /api/status and /health. Matches package.json.
-module.exports = { VERSION: '0.1.0' };
+module.exports = { VERSION: '0.2.0' };

@@ -2,8 +2,8 @@
 
 The single source of truth for what OpenRepair Waivers is and does. The README, any website, guides, FAQ and posts must agree with this file. If a feature is not listed under "What it does today", do not claim it. Planned features are described as "we're working on it".
 
-- **Version described:** 0.1.0
-- **Last checked against the code:** 2026-12-13, with the device condition record (unreleased, after 0.1.0)
+- **Version described:** 0.2.0
+- **Last checked against the code:** 2026-12-23
 - **Source code:** https://github.com/turkert/openrepair-waivers
 - **License:** MIT (free to use, change and share, including commercially)
 - **Made by:** OpenRepair Waivers, an independent open source project. Staff screens include links to the Parts4Cells parts catalog (see "Parts links").
@@ -36,8 +36,8 @@ The starter templates are a starting point, not legal advice. We do not say any 
 
 1. Click **Deploy to Cloudflare** on the GitHub page.
 2. Sign in to (or create) a free Cloudflare account and a free GitHub account.
-3. Click **Deploy**. Cloudflare creates the app and its database.
-4. Open the new address and create the owner account straight away. The first visitor to a fresh install becomes its admin. A `SETUP_CODE` secret set in Cloudflare before opening adds a code check.
+3. Fill in **SETUP_CODE** with a private code of their choice, then click **Deploy**. Cloudflare creates the app and its database.
+4. Open the new address and create the owner account with that code. Without a setup code, the first visitor to a fresh install becomes its admin, so open it straight away.
 
 It also runs on Node.js 22.5 or newer on the shop's own computer, with the data in one SQLite file. A Cloudflare install is a copy in the shop's GitHub account and does not update by itself.
 
