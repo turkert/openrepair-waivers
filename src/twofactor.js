@@ -148,14 +148,18 @@ function readTicket(ticket) {
 const isOn = (userId) => !!get('SELECT totp_secret FROM users WHERE id = ?', userId)?.totp_secret;
 const required = () => settingGet('require_two_factor') === '1';
 
+// API keys have no staff account, so the account routes answer them plainly.
+const staffOnly = (user) => { if (!user.id) throw new AppError('Only staff accounts can use two-step sign in', 400); };
+
 function status(user) {
+  staffOnly(user);
   const u = get('SELECT totp_secret, totp_enabled_at FROM users WHERE id = ?', user.id);
   return { enabled: !!u.totp_secret, enabled_at: u.totp_enabled_at || null, recovery_codes_left: u.totp_secret ? recoveryLeft(user.id) : 0, required: required() };
 }
 
 // Step 1: a new secret, kept as pending until a code from it is confirmed.
 function start(user) {
-  if (!user.id) throw new AppError('Only staff accounts can use two-step sign in', 400);
+  staffOnly(user);
   const u = get('SELECT email, totp_secret FROM users WHERE id = ?', user.id);
   if (u.totp_secret) throw new AppError('Two-step sign in is already on. Turn it off first to move it to a new phone.', 409);
   const secret = base32Encode(crypto.randomBytes(20));
@@ -170,6 +174,7 @@ function start(user) {
 // Step 2: the first code proves the app has the secret. Returns the recovery codes, shown once.
 // Every other session of this user ends; the route signs this browser in again.
 function confirm(user, code, who) {
+  staffOnly(user);
   limits.check('two_factor_user', String(user.id));
   const u = get('SELECT totp_pending, totp_secret FROM users WHERE id = ?', user.id);
   if (u.totp_secret) throw new AppError('Two-step sign in is already on', 409);
@@ -195,6 +200,7 @@ function clear(userId) {
 // The user turns it off: password and a current code (or recovery code). Refused while the shop
 // requires it.
 function disable(user, { password, code } = {}, who, checkPassword) {
+  staffOnly(user);
   if (!isOn(user.id)) throw new AppError('Two-step sign in is not on for this account', 400);
   if (required()) throw new AppError('Your shop requires two-step sign in, so it cannot be turned off. An admin can reset it if you lost your phone.', 403);
   const u = get('SELECT password_hash FROM users WHERE id = ?', user.id);
@@ -216,6 +222,7 @@ function adminReset(targetId, who) {
 
 // New recovery codes, the old ones stop working. Needs a current code from the app.
 function renewRecoveryCodes(user, code, who) {
+  staffOnly(user);
   const u = get('SELECT totp_secret, totp_last_step FROM users WHERE id = ?', user.id);
   if (!u.totp_secret) throw new AppError('Two-step sign in is not on for this account', 400);
   limits.check('two_factor_user', String(user.id));

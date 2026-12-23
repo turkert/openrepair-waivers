@@ -23,10 +23,11 @@ test.before(async () => {
 test.after(() => { server?.close(); clock.resetForTests(); });
 
 const bodies = [];
-async function api(method, p, { body, cookie, kiosk } = {}) {
+async function api(method, p, { body, cookie, kiosk, key } = {}) {
   const headers = { 'content-type': 'application/json', 'user-agent': 'orw-2fa-test/1' };
   if (cookie) headers.cookie = cookie;
   if (kiosk) headers.authorization = `Kiosk ${kiosk}`;
+  if (key) headers.authorization = `Bearer ${key}`;
   const r = await fetch(base + '/api' + p, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text(); bodies.push(text);
   let data = null; try { data = JSON.parse(text); } catch { data = text; }
@@ -59,6 +60,15 @@ test('setup, a tech and a manager', { skip: !NODE }, async () => {
     const u = await api('POST', '/users', { cookie: S.admin, body: { name: role, email: EMAIL[role], password: PW[role], role } });
     ID[role] = u.data.id;
     S[role] = (await api('POST', '/login', { body: { email: EMAIL[role], password: PW[role] } })).cookie;
+  }
+});
+
+test('an API key gets a clear refusal on the two-step routes', { skip: !NODE }, async () => {
+  const { key } = (await api('POST', '/api-keys', { cookie: S.admin, body: { name: 'Two-step test' } })).data;
+  for (const [method, p] of [['GET', ''], ['POST', '/start'], ['POST', '/confirm'], ['POST', '/disable'], ['POST', '/recovery-codes']]) {
+    const r = await api(method, `/me/two-factor${p}`, { key, body: method === 'POST' ? { code: '123456', password: 'x' } : undefined });
+    assert.equal(r.status, 400, p);
+    assert.match(r.data.error, /Only staff accounts/);
   }
 });
 

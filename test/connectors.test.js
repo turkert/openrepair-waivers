@@ -102,7 +102,7 @@ test('with no connector set up, signing works and nothing is queued or sent', { 
 test('outbound addresses: https only and no private network address', { skip: !NODE }, () => {
   const CN = require('../src/connectors');
   delete process.env.ORW_ALLOW_PRIVATE_URLS;
-  for (const bad of ['http://example.com/x', 'https://localhost/x', 'https://127.0.0.1/x', 'https://10.0.0.5/x', 'https://192.168.1.2/x', 'https://172.20.0.1/x', 'https://169.254.169.254/x', 'https://[::1]/x', 'https://printer.local/x', 'https://router/x', 'https://user:pw@example.com/x', 'ftp://example.com/']) {
+  for (const bad of ['http://example.com/x', 'https://localhost/x', 'https://127.0.0.1/x', 'https://10.0.0.5/x', 'https://192.168.1.2/x', 'https://172.20.0.1/x', 'https://169.254.169.254/x', 'https://[::1]/x', 'https://printer.local/x', 'https://localhost./x', 'https://printer.local./x', 'https://[fe80::1]/x', 'https://[fe90::1]/x', 'https://router/x', 'https://user:pw@example.com/x', 'ftp://example.com/']) {
     assert.throws(() => CN.checkUrl(bad, 'Webhook address'), /Webhook address/, bad);
   }
   assert.equal(CN.checkUrl('https://hooks.example.com/in', 'Webhook address'), 'https://hooks.example.com/in');
