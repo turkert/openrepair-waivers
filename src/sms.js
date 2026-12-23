@@ -8,7 +8,7 @@
 // and never written to an export.
 //
 // The link is made, sent and forgotten, as for email: only its hash is kept. A text message never
-// names a parts supplier (see src/supplier.js); there is no supplier setting here.
+// names a parts supplier.
 const { run, kvGet, kvSet, settingGet, settingSet } = require('./db');
 const { AppError } = require('./errors');
 const { checkUrl } = require('./outbound');

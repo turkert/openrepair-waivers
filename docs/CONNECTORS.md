@@ -93,7 +93,3 @@ Text messages never name a parts supplier. A text with the signed copy link afte
 ## OpenRepairPOS
 
 In Settings, OpenRepairPOS, enter the OpenRepairPOS address and an API key made there. When a signing with a ticket number is signed, the app looks the ticket up by its number (`GET /api/tickets?q=`) and adds an internal note to it (`POST /api/tickets/:id/notes`) with the verify code, the verify link and the record hash. The ticket number must match exactly. A sent note writes a `pos.attached` audit event. If the ticket is not found or OpenRepairPOS cannot be reached, the note is tried up to 4 times and shown as failed in Deliveries; the signing itself is complete either way.
-
-## No supplier connector
-
-No connector type, webhook payload, setting, API route or MCP tool can add, change or hide a parts supplier.

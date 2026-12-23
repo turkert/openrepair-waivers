@@ -11,8 +11,6 @@
 // time of this try (X-OpenRepair-Waivers-Timestamp) and X-OpenRepair-Waivers-Signature, which is
 // sha256= plus the HMAC SHA-256 hex of "id.timestamp.body" with the endpoint's secret. Eight tries
 // over about 45 hours, redirects not followed, a 10 second timeout, 410 Gone pauses the endpoint.
-//
-// No connector can add, change or hide a parts supplier, and no payload carries one.
 const crypto = require('node:crypto');
 const { all, get, run, tx } = require('./db');
 const { AppError } = require('./errors');

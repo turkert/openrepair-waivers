@@ -113,4 +113,3 @@ SMTP email when self hosting, device photos inside the PDF copy and in an option
 - That any template or signature is valid, binding, compliant or court approved anywhere.
 - Any feature not listed under "What it does today".
 - Any number of shops, signatures, reviews or testimonials.
-- That the shop can turn off or change the parts supplier.

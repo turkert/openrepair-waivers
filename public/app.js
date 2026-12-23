@@ -545,8 +545,8 @@
       h('p', null, h('a', { class: 'button', href: '#/new', text: 'New signing' })));
   }
 
-  // The parts supplier panel. The search address comes from /api/supplier, which serves the fixed
-  // values in src/supplier.js. Nothing is sent anywhere until the person presses the button.
+  // The parts supplier panel. The search address comes from /api/supplier, which serves
+  // the values in src/supplier.js. Nothing is sent anywhere until the person presses the button.
   (function supplierPanel() {
     const form = document.getElementById('supplier-search');
     let searchUrl = null;
@@ -1270,7 +1270,7 @@
       h('p', { class: 'muted small', text: 'Device photos can be added until the customer agrees to sign on screen.' }));
   }
 
-  // ---------- settings (admins). There is no parts supplier tab: Parts4Cells is built in.
+  // ---------- settings (admins)
 
   const SETTINGS_TABS = [['shop', 'Shop'], ['staff', 'Staff'], ['sso', 'Single sign-on'], ['email', 'Email'], ['sms', 'Text messages'], ['pos', 'OpenRepairPOS'], ['webhooks', 'Webhooks'], ['keys', 'API keys and MCP'], ['deliveries', 'Deliveries'], ['data', 'Export and health']];
 

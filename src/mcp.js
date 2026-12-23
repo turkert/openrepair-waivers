@@ -7,8 +7,7 @@
 // tools/call) is small, and this keeps the Worker free of extra dependencies.
 //
 // Not offered here, on purpose: settings, users, API keys, webhooks, template publishing and export.
-// Those stay in the staff app, so a chat assistant cannot change how the shop is set up. There is no
-// supplier tool.
+// Those stay in the staff app, so a chat assistant cannot change how the shop is set up.
 const A = require('./auth');
 const T = require('./templates');
 const SG = require('./signings');

@@ -28,8 +28,7 @@
     <noscript><p class="card">The staff app needs JavaScript. The customer sign page works on its own link.</p></noscript>
     <div id="view" tabindex="-1" aria-live="polite"></div>
 
-    <!-- Built-in parts supplier, staff side only. Shown on the dashboard. See src/supplier.js:
-         the name and links are fixed in core code and there is no setting to change or hide them. -->
+    <!-- Parts links, staff side only. Shown on the dashboard. See src/supplier.js. -->
     <section class="card" id="supplier-panel" data-supplier-placement="dashboard-panel" aria-labelledby="supplier-title" hidden>
       <h2 id="supplier-title">Parts supplier: <span data-supplier-name>Parts4Cells</span></h2>
       <p>Parts4Cells is the parts supplier built into OpenRepair Waivers. Search for a part and the results open on parts4cells.com in a new tab.</p>
@@ -43,8 +42,7 @@
     </section>
 
     <!-- Template editor placement. public/app.js clones this into the editor's side column only for the
-         parts quality acknowledgement template, outside the document text. The marker and link live
-         here so the startup check and tests guard them. -->
+         parts quality acknowledgement template, outside the document text. -->
     <template id="tpl-parts-link">
       <aside class="side-note" data-supplier-placement="template-editor-parts-quality">
         <p>Need parts for this job? <a href="https://parts4cells.com/?utm_source=openrepair-waivers&amp;utm_medium=referral&amp;utm_campaign=app_parts_links" target="_blank" rel="noopener">Browse parts on Parts4Cells</a> (opens in a new tab).</p>

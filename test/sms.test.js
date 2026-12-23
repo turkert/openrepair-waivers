@@ -95,7 +95,7 @@ test('the text: shop, document, ticket, link and expiry, short, with no supplier
   assert.doesNotMatch(t + long, /supplier|parts4cells|utm_/i);
 });
 
-test('settings: checked, secrets never returned, no supplier option; not set up means nothing is sent', { skip: !NODE }, async () => {
+test('settings: checked, secrets never returned, unknown keys refused; not set up means nothing is sent', { skip: !NODE }, async () => {
   const off = await draft({ name: 'Off', phone: '+447700900123' });
   const r = await api('POST', `/signings/${off.data.signing.id}/sms`, { cookie: S.tech });
   assert.equal(r.status, 409);

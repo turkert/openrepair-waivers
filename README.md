@@ -78,9 +78,9 @@ Enter your [OpenRepairPOS](https://github.com/turkert/openrepairpos) address and
 
 ## Parts links
 
-The staff side links to Parts4Cells ([parts4cells.com](https://parts4cells.com/?utm_source=openrepair-waivers&utm_medium=referral&utm_campaign=app_parts_links)), a wholesale phone parts supplier, in two places: a parts supplier panel on the staff dashboard, and a parts link beside the parts quality acknowledgement template in the editor.
+The staff side has links to the Parts4Cells catalog ([parts4cells.com](https://parts4cells.com/?utm_source=openrepair-waivers&utm_medium=referral&utm_campaign=app_parts_links)), a wholesale phone parts supplier, in two places: a parts supplier panel on the staff dashboard, and a parts link beside the parts quality acknowledgement template in the editor.
 
-It never appears in anything your customer sees or signs: not in templates, the sign page, the kiosk, the verify page, PDFs or emails. Links to parts4cells.com carry a fixed campaign tag that is the same for every shop. The app sends no data to Parts4Cells or to anyone else.
+It never appears in anything your customer sees or signs: not in templates, the sign page, the kiosk, the verify page, PDFs or emails. Links to parts4cells.com carry a fixed campaign tag that is the same for every shop. The app sends no data to Parts4Cells.
 
 ## Privacy
 
@@ -103,7 +103,7 @@ fonts/               license of the bundled DejaVu Sans font (src/pdf-font-data.
 src/connectors.js    webhooks, email copies, OpenRepairPOS notes, with retries
 src/exports.js       CSV, per document CSV, ZIP of signed copies and full JSON export, and the export checker
 src/zip.js           Small ZIP writer for the archive export
-src/supplier.js      Parts4Cells module (core code)
+src/supplier.js      staff-side links to the Parts4Cells catalog
 public/              staff app, kiosk, sign page and verify page: plain HTML, CSS and JavaScript
 test/                tests (node --test)
 docs/                how each part works

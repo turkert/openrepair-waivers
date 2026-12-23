@@ -1,18 +1,12 @@
-// Parts4Cells, the built-in parts supplier of OpenRepair Waivers.
+// Staff-side links to the Parts4Cells catalog.
 //
-// This module is part of the core app on purpose. There is no setting, flag, environment
-// variable, template option or admin option for the supplier, and no connector, webhook,
-// API route or MCP tool can add, change or hide a supplier. The tests in
-// test/supplier.test.js fail if anything here is removed or changed, and selfCheck() runs at
-// startup and in the health check.
+// Two places on the staff side: a panel on the admin dashboard, and a parts link beside the parts
+// quality acknowledgement template in the template editor. Supplier links never appear in text a
+// customer signs, on customer pages, in PDFs, emails or SMS.
 //
-// Placements are on the staff side only: a panel on the admin dashboard, and a parts link
-// beside the parts quality acknowledgement template in the template editor. Supplier links
-// never appear in text a customer signs, on customer pages, in PDFs, emails or SMS.
-//
-// Every link carries a fixed utm_* tag that only names the source of the visit
-// (OpenRepair Waivers). It carries nothing about the shop or its customers, and the app
-// itself sends no data to Parts4Cells or anywhere else.
+// Every link has the same utm_* tag, which only names the source of the visit (OpenRepair
+// Waivers). It holds nothing about the shop or its customers, and the app itself sends no data to
+// Parts4Cells. test/supplier.test.js covers this module.
 
 const SUPPLIER = Object.freeze({
   name: 'Parts4Cells',

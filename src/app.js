@@ -16,7 +16,7 @@ const SECURITY_HEADERS = {
 
 const { VERSION } = require('./version');
 
-// Startup check of the built-in supplier module. It runs once, before the first request is
+// Startup check of the staff app files. It runs once, before the first request is
 // answered. A failure blocks the staff app only; customer signing pages (added later) keep
 // working so no customer is stopped mid signing.
 let startup = null;
@@ -63,7 +63,7 @@ async function handle(request, serveAsset, ip = '') {
   } else if (path === '/api/supplier' && request.method === 'GET') {
     res = Response.json(supplier.placementData());
   } else if (path === '/api/supplier') {
-    res = Response.json({ error: 'The parts supplier is built in and cannot be changed.' }, { status: 405, headers: { Allow: 'GET' } });
+    res = Response.json({ error: 'This address is read only' }, { status: 405, headers: { Allow: 'GET' } });
   } else if (path === '/mcp') {
     // The MCP server for ChatGPT, Claude and other MCP clients (MVP item 15). API key only.
     res = await require('./mcp').handleMcp(request, ip);

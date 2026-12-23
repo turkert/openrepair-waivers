@@ -15,7 +15,6 @@ const run = (sql, ...p) => need().run(sql, norm(p));
 const tx = (fn) => need().transaction(fn);
 
 // Each migration runs once, in order. Add new ones at the end; never edit old ones.
-// There is no supplier table or supplier setting, on purpose (see src/supplier.js).
 const MIGRATIONS = [
   `
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);

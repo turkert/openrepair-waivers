@@ -109,7 +109,7 @@ test('outbound addresses: https only and no private network address', { skip: !N
   process.env.ORW_ALLOW_PRIVATE_URLS = '1';
 });
 
-test('settings: secrets are never returned, only whether they are set; no supplier setting', { skip: !NODE }, async () => {
+test('settings: secrets are never returned, only whether they are set; unknown keys refused', { skip: !NODE }, async () => {
   const put = await api('PUT', '/settings', { cookie: S.admin, body: { email: { from: 'Test Shop <repairs@example.com>', api_key: 're_test_key_123456' }, openrepairpos: { url: `${stubBase}/pos`, api_key: 'orp_test_key_123456' } } });
   assert.equal(put.status, 200, JSON.stringify(put.data));
   const read = await api('GET', '/settings', { cookie: S.admin });

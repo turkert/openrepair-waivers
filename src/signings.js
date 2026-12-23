@@ -464,7 +464,7 @@ function dashboard({ day_start } = {}) {
     running_out_soon: VAL.soonCount(nowMs),
     waiting_list: waitingRows.map((r) => ({ ...signingOut(r), template_name: names[r.template_id] || r.template_slug })),
     day_start: start,
-    // The built-in parts supplier panel. Fixed data from src/supplier.js; nothing here is a setting.
+    // The parts links for the dashboard panel, from src/supplier.js.
     supplier: supplier.placementData(),
   };
 }

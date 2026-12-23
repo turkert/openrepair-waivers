@@ -101,7 +101,7 @@ async function find(params) {
   return ids(r);
 }
 
-test('dashboard: counts, the waiting list and the built-in parts supplier panel', async () => {
+test('dashboard: counts, the waiting list and the parts panel', async () => {
   const r = await api('GET', '/dashboard', { cookie: S.tech });
   assert.equal(r.status, 200);
   assert.ok(r.data.signed_today >= 1);
@@ -314,7 +314,7 @@ test('the staff app: every planned screen and its wording, no inline script, tex
     'Void this signing?', 'The record stays in the archive, marked void, with your reason. This cannot be undone.',
     'Void signing', 'These templates are a starting point, not legal advice. We do not claim they are valid in any place.',
     'Parts4Cells is the parts supplier built into OpenRepair Waivers.', 'Search parts', 'Open the catalog',
-    'Nothing about your shop or your customers is sent.', 'There is no parts supplier tab',
+    'Nothing about your shop or your customers is sent.',
   ];
   const both = html + js;
   for (const w of wording) assert.ok(both.includes(w.replace(/'/g, "\\'")) || both.includes(w), `missing wording: ${w}`);
@@ -324,8 +324,7 @@ test('the staff app: every planned screen and its wording, no inline script, tex
     assert.doesNotMatch(text, /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u, `${f} has an emoji`);
     assert.doesNotMatch(text, /\bAI\b|sponsored/i, f);
   }
-  // The supplier links live only in index.html, where the startup check guards them; the app code
-  // reads the search address from /api/supplier and has no supplier setting of its own.
+  // The parts links live in index.html; the app code reads the search address from /api/supplier.
   assert.doesNotMatch(js, /parts4cells\.com/i);
   assert.doesNotMatch(js, /supplier_?(enabled|url|name)\s*[:=]/i);
   const page = await call('GET', '/');

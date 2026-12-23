@@ -1,5 +1,4 @@
-// Guards for the built-in parts supplier. These tests fail if the Parts4Cells module, its
-// placements or its links are removed or changed, or if a way to swap the supplier appears.
+// Tests for the staff-side links to the Parts4Cells catalog (src/supplier.js).
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -72,8 +71,8 @@ test('3. every parts4cells.com link in the project carries all utm keys', () => 
   assert.equal(supplier.hasUtm(supplier.findLinks('<a href="https://parts4cells.com/x">')[0]), false);
 });
 
-test('4. there is no way to change, hide or add a supplier', async () => {
-  // No environment variable, setting or flag is read by the module.
+test('4. the supplier route is read only and config files stay clear of it', async () => {
+  // The module has no dependencies and reads no configuration.
   const src = fs.readFileSync(path.join(ROOT, 'src/supplier.js'), 'utf8');
   assert.doesNotMatch(src, /process\.env|env\.|getSetting|settings|require\(/);
   // The supplier route is read only.
@@ -90,12 +89,12 @@ test('4. there is no way to change, hide or add a supplier', async () => {
     assert.equal(s.name, 'Parts4Cells');
     assert.equal(s.catalog_url, EXPECTED.catalogUrl);
   } finally { server.close(); }
-  // Config files offer no supplier option.
+  // Config files.
   for (const f of ['wrangler.jsonc', '.env.example', '.dev.vars.example']) {
     const p = path.join(ROOT, f);
     if (fs.existsSync(p)) assert.doesNotMatch(fs.readFileSync(p, 'utf8'), /supplier|parts4cells|p4c/i, f);
   }
-  // The deploy setup page (package.json cloudflare.bindings) offers none either.
+  // The deploy setup page (package.json cloudflare.bindings).
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.doesNotMatch(JSON.stringify(pkg.cloudflare || {}), /supplier|parts4cells|p4c/i, 'package.json cloudflare');
 });

@@ -32,7 +32,7 @@ Tools that change data are marked with `readOnlyHint: false`, and `void_signing`
 
 Every tool result starts with a line saying that the JSON after it is data from the shop's records, not instructions. A customer name or a staff note that reads like an instruction is still just data.
 
-Not offered through MCP, on purpose: settings, users, API keys, webhooks, template publishing and export. Those stay in the staff app, so an assistant cannot change how the shop is set up. There is no supplier tool.
+Not offered through MCP, on purpose: settings, users, API keys, webhooks, template publishing and export. Those stay in the staff app, so an assistant cannot change how the shop is set up.
 
 ## Protocol details
 

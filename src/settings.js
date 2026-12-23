@@ -5,8 +5,6 @@
 // settings, and no route ever returns them: the app only says whether one is set. Each secret can
 // also come from an environment variable with the same name as in OpenRepairPOS (RESEND_API_KEY),
 // which wins over the saved value.
-//
-// There is no parts supplier setting here, on purpose (see src/supplier.js).
 const { get, run, tx, kvGet, kvSet, settingGet, settingSet } = require('./db');
 const { AppError } = require('./errors');
 const limits = require('./limits');

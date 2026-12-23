@@ -45,7 +45,7 @@ test('password iterations stay at the Workers limit', () => {
   assert.match(pkg.cloudflare.bindings.PASSWORD_ITERATIONS.description, /100000/);
 });
 
-test('setup page text is plain: no dashes, no emoji, no supplier option', () => {
+test('setup page text is plain: no dashes, no emoji, no supplier text', () => {
   const text = JSON.stringify(pkg.cloudflare) + read('.dev.vars.example');
   assert.doesNotMatch(text, /[–—]/);
   assert.doesNotMatch(text, /\p{Extended_Pictographic}/u);
